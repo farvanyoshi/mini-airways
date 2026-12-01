@@ -1,0 +1,16 @@
+# Maven build output
+target/
+
+# Compiled Java files
+*.class
+
+# Local Python environment (not used by this Java project)
+.venv/
+
+# Keep shared VS Code settings; ignore personal workspace files
+.vscode/*
+!.vscode/settings.json
+
+# Operating system files
+.DS_Store
+Thumbs.db
