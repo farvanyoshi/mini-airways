@@ -9,87 +9,61 @@ import java.util.List;
  * Route
  */
 public class Route implements Drawable {
+    // switch to true for curvy routes
+    private static final boolean CURVED_ROUTES = false;
 
-    // Used by Bezier curve drawing
-    private static final double OFFSET = 300;
-
-    // Using collection to allow for multi-stop routes
+    // using collection to allow for multi-stop routes
     private final List<Airport> stops;
-
-    private List<QuadraticBezier> curves;
+    private final List<RouteLeg> legs;
 
     public Route(List<Airport> stops) {
-        this.stops = new ArrayList<>(stops);
+        this(stops, CURVED_ROUTES);
+    }
 
-        curves = new ArrayList<>();
-        for (int i = 0; i < stops.size() - 1; i++) {
-            curves.add(createLegCurve(stops.get(i), stops.get(i + 1)));
+    Route(List<Airport> stops, boolean curved) {
+        this.stops = new ArrayList<>(stops);
+        this.legs = new ArrayList<>();
+
+        for (int i = 0; i < this.stops.size() - 1; i++) {
+            Airport start = this.stops.get(i);
+            Airport end = this.stops.get(i + 1);
+            if (start.getCenter().equals(end.getCenter())) {
+                throw new IllegalArgumentException("A route cannot go to where it started.");
+            }
+
+            legs.add(curved ? new CurvedLeg(start, end) : new StraightLeg(start, end));
         }
     }
 
     public int numLegs() {
-        return stops.size() - 1;
+        return legs.size();
     }
 
     public int numStops() {
         return stops.size();
     }
 
-    private QuadraticBezier createLegCurve(Airport start, Airport end) {
-        double x1 = start.getCenterX();
-        double y1 = start.getCenterY();
-        double x2 = end.getCenterX();
-        double y2 = end.getCenterY();
-
-        double dx = x2 - x1;
-        double dy = y2 - y1;
-
-        double length = Math.hypot(dx, dy);
-
-        // idk what to do here so imma throw an error
-        if (length == 0) {
-            throw new IllegalArgumentException(
-                "A route cannot go to where it started."
-            );
+    public double getLegLength(int legIndex) {
+        if (legIndex < 0 || legIndex >= numLegs()) {
+            return 0;
         }
 
-        // I thought it would look nice to use bezier curves,
-        // so that's what these are for.
-        // control values are midpoints adjusted along a normalized
-        // perpendicular vector by `OFFSET`
-        double midpointX = (x1 + x2) / 2;
-        double midpointY = (y1 + y2) / 2;
-        double offsetX = -dy / length * OFFSET;
-        double offsetY = dx / length * OFFSET;
-
-        return new QuadraticBezier(
-            new Point2D.Double(x1, y1),
-            new Point2D.Double(midpointX + offsetX, midpointY + offsetY),
-            new Point2D.Double(x2, y2)
-        );
+        return legs.get(legIndex).getLength();
     }
 
-    public double getLegLength(int legIndex) {
-        return curves.get(legIndex).arcLength();
-    }
+    public Point2D getPosition(int legIndex, double distance) {
+        if (legIndex < 0 || legIndex >= numLegs()) {
+            throw new IllegalArgumentException("Invalid leg index.");
+        }
 
-    public double getLegDistance(int legIndex) {
-        return curves.get(legIndex).distance();
-    }
-
-    public Point2D getPositionAtDistance(int legIndex, double distance) {
-        QuadraticBezier curve = curves.get(legIndex);
-        return curve.pointAt(curve.findT(distance));
+        return legs.get(legIndex).getPosition(distance);
     }
 
     // TODO: adjust stroke width
     @Override
     public void draw(Graphics2D g) {
-        if (stops.size() == 1) {
-            return;
-        }
-        for (QuadraticBezier curve : curves) {
-            curve.draw(g);
+        for (RouteLeg leg : legs) {
+            leg.draw(g);
         }
     }
 }
