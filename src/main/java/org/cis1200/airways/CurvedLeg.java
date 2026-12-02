@@ -9,10 +9,10 @@ class CurvedLeg implements RouteLeg {
     private final QuadraticBezier curve;
 
     CurvedLeg(Airport start, Airport end) {
-        double x1 = start.getCenterX();
-        double y1 = start.getCenterY();
-        double x2 = end.getCenterX();
-        double y2 = end.getCenterY();
+        double x1 = start.x();
+        double y1 = start.y();
+        double x2 = end.x();
+        double y2 = end.y();
 
         double dx = x2 - x1;
         double dy = y2 - y1;
@@ -25,9 +25,9 @@ class CurvedLeg implements RouteLeg {
         double offsetY = dx / length * OFFSET;
 
         curve = new QuadraticBezier(
-            start.getCenter(),
+            start.center(),
             new Point2D.Double(midpointX + offsetX, midpointY + offsetY),
-            end.getCenter()
+            end.center()
         );
     }
 

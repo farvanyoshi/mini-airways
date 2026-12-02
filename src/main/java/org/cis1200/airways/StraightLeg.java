@@ -10,8 +10,8 @@ class StraightLeg implements RouteLeg {
     private final Line2D line;
 
     StraightLeg(Airport start, Airport end) {
-        this.start = start.getCenter();
-        this.end = end.getCenter();
+        this.start = start.center();
+        this.end = end.center();
         this.length = this.start.distance(this.end);
         this.line = new Line2D.Double(this.start, this.end);
     }

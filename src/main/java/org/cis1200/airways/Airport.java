@@ -10,29 +10,14 @@ import java.awt.geom.Point2D;
 /**
  * Airport
  */
-public class Airport implements Drawable {
-    private final double x;
-    private final double y;
-    private static final double RADIUS = 40;
+public record Airport(double x, double y) implements Drawable {
+	private static final double RADIUS = 40;
 
-    public Airport(double x, double y) {
-        this.x = x;
-        this.y = y;
-    }
-
-    public double getCenterX() {
-        return x;
-    }
-
-    public double getCenterY() {
-        return y;
-    }
-
-    public Point2D getCenter() {
+	public Point2D center() {
         return new Point2D.Double(x, y);
     }
 
-    // TODO: allow for drawing variable shape and size airports
+	// TODO: allow for drawing variable shape and size airports
     @Override
     public void draw(Graphics2D g) {
         Ellipse2D.Double circle = new Ellipse2D.Double(

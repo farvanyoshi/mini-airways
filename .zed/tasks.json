@@ -1,0 +1,12 @@
+[
+  {
+    "label": "Run assignment",
+    "command": "make run",
+    "reveal": "always"
+  },
+  {
+    "label": "Run tests",
+    "command": "make test",
+    "reveal": "always"
+  }
+]

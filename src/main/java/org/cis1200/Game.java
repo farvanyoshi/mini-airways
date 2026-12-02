@@ -1,6 +1,6 @@
 package org.cis1200;
 
-import javax.swing.*;
+import javax.swing.SwingUtilities;
 
 public class Game {
     /**

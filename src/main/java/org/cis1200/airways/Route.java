@@ -5,6 +5,7 @@ import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.util.List;
 
+// TODO: make Route immutable, convert to record
 /**
  * Route
  */
@@ -27,7 +28,7 @@ public class Route implements Drawable {
         for (int i = 0; i < this.stops.size() - 1; i++) {
             Airport start = this.stops.get(i);
             Airport end = this.stops.get(i + 1);
-            if (start.getCenter().equals(end.getCenter())) {
+            if (start.center().equals(end.center())) {
                 throw new IllegalArgumentException("A route cannot go to where it started.");
             }
 
