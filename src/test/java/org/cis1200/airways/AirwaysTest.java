@@ -12,7 +12,7 @@ public class AirwaysTest {
 
     @Test
     public void testGetPosition() {
-        Route route = new Route(List.of(
+        Rotation route = new Rotation(List.of(
                 new Airport(0, 0),
                 new Airport(100, 100),
                 new Airport(125, 200)
@@ -55,21 +55,21 @@ public class AirwaysTest {
 
     @Test
     public void testStraightLegLength() {
-        Route route = new Route(List.of(new Airport(10, 20), new Airport(70, 100)), false);
+        Rotation route = new Rotation(List.of(new Airport(10, 20), new Airport(70, 100)), false);
 
         assertEquals(100.0, route.getLegLength(0), 1e-6);
     }
 
     @Test
     public void testPositionAtQuarterDistance() {
-        Route route = new Route(List.of(new Airport(10, 20), new Airport(70, 100)), false);
+        Rotation route = new Rotation(List.of(new Airport(10, 20), new Airport(70, 100)), false);
 
         assertEquals(new Point2D.Double(25, 40), route.getPosition(0, 25.0));
     }
 
     @Test
     public void testCurvedLeg() {
-        Route route = new Route(List.of(new Airport(0, 0), new Airport(100, 0)), true);
+        Rotation route = new Rotation(List.of(new Airport(0, 0), new Airport(100, 0)), true);
         double length = route.getLegLength(0);
 
         assertTrue(length > 100.0);

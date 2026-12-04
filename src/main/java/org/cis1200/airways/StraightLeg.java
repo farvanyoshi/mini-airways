@@ -3,7 +3,7 @@ package org.cis1200.airways;
 import java.awt.*;
 import java.awt.geom.*;
 
-class StraightLeg implements RouteLeg {
+class StraightLeg implements Leg {
     private final Point2D start;
     private final Point2D end;
     private final double length;

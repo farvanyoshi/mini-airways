@@ -17,6 +17,14 @@ public record Airport(double x, double y) implements Drawable {
         return new Point2D.Double(x, y);
     }
 
+    public boolean contains(double inputX, double inputY) {
+        // just computes euclidean distance;
+        // simpler and cheaper than making a new shape
+        double dx = inputX - x;
+        double dy = inputY - y;
+        return dx * dx + dy * dy <= RADIUS * RADIUS;
+    }
+
 	// TODO: allow for drawing variable shape and size airports
     @Override
     public void draw(Graphics2D g) {

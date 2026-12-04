@@ -5,35 +5,44 @@ import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.util.List;
 
-// TODO: make Route immutable, convert to record
+// i wish i could use a record :(
 /**
- * Route
+ * Rotation
+ * 
+ * The flight path a specific airplane will take.
  */
-public class Route implements Drawable {
+public final class Rotation implements Drawable {
     // switch to true for curvy routes
     private static final boolean CURVED_ROUTES = false;
 
     // using collection to allow for multi-stop routes
     private final List<Airport> stops;
-    private final List<RouteLeg> legs;
+    private final List<Leg> legs;
 
-    public Route(List<Airport> stops) {
+    public Rotation(List<Airport> stops) {
         this(stops, CURVED_ROUTES);
     }
 
-    Route(List<Airport> stops, boolean curved) {
-        this.stops = new ArrayList<>(stops);
-        this.legs = new ArrayList<>();
+    Rotation(List<Airport> stops, boolean curved) {
+        this.stops = List.copyOf(stops);
+        
+        if (stops.size() < 2) {
+            throw new IllegalArgumentException("A route requires at least two stops.");
+        }
+        
+        List<Leg> temp = new ArrayList<>();
 
         for (int i = 0; i < this.stops.size() - 1; i++) {
             Airport start = this.stops.get(i);
             Airport end = this.stops.get(i + 1);
-            if (start.center().equals(end.center())) {
-                throw new IllegalArgumentException("A route cannot go to where it started.");
+            if (start.equals(end)) {
+                throw new IllegalArgumentException("Consecutive stops must differ.");
             }
 
-            legs.add(curved ? new CurvedLeg(start, end) : new StraightLeg(start, end));
+            // I can't decide whether i like the straight routes or the curved routes so i made it chooseable
+            temp.add(curved ? new CurvedLeg(start, end) : new StraightLeg(start, end));
         }
+        this.legs = List.copyOf(temp);
     }
 
     public int numLegs() {
@@ -63,7 +72,7 @@ public class Route implements Drawable {
     // TODO: adjust stroke width
     @Override
     public void draw(Graphics2D g) {
-        for (RouteLeg leg : legs) {
+        for (Leg leg : legs) {
             leg.draw(g);
         }
     }

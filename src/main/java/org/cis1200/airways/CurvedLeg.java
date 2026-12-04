@@ -3,7 +3,7 @@ package org.cis1200.airways;
 import java.awt.Graphics2D;
 import java.awt.geom.Point2D;
 
-class CurvedLeg implements RouteLeg {
+class CurvedLeg implements Leg {
     private static final double OFFSET = 300;
 
     private final QuadraticBezier curve;

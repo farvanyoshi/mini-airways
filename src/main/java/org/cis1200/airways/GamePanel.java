@@ -1,7 +1,9 @@
 package org.cis1200.airways;
 
 import java.awt.*;
-
+import java.awt.event.KeyAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseListener;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -12,7 +14,7 @@ public class GamePanel extends JPanel {
     // collections to represent game state
     private List<Airport> airports = new ArrayList<>();
     private List<Airplane> airplanes = new ArrayList<>();
-    private List<Route> routes = new ArrayList<>();
+    private List<Rotation> routes = new ArrayList<>();
 
     private boolean playing = false;
     private final JLabel status;
@@ -28,13 +30,22 @@ public class GamePanel extends JPanel {
 
     public GamePanel(JLabel status) {
         setBorder(BorderFactory.createLineBorder(Color.BLACK));
-        
+
         Timer timer = new Timer(INTERVAL, e -> tick());
         timer.start();
-        
+
         setFocusable(true);
 
         this.lastNanoTime = System.nanoTime();
+
+        addMouseListener(new MouseListener() {
+            @Override 
+            public void mousePressed(MouseEvent m) {
+                int x = m.getX();
+                int y = m.getY();
+                
+            }
+        });
 
         this.status = status;
         // TODO: run a visual test by making some objects here and drawing them
@@ -58,9 +69,9 @@ public class GamePanel extends JPanel {
         airports.addAll(List.of(airport));
 
         routes.addAll(List.of(
-            new Route(List.of(airport[0], airport[1], airport[4])),
-            new Route(List.of(airport[6], airport[2], airport[3])),
-            new Route(List.of(airport[4], airport[5], airport[6]))
+            new Rotation(List.of(airport[0], airport[1], airport[4])),
+            new Rotation(List.of(airport[6], airport[2], airport[3])),
+            new Rotation(List.of(airport[4], airport[5], airport[6]))
         ));
 
         airplanes.addAll(List.of(
@@ -89,13 +100,13 @@ public class GamePanel extends JPanel {
         }
     }
 
-    @Override 
+    @Override
     public void paintComponent(Graphics g) {
         super.paintComponent(g);
 
         Graphics2D g2d = (Graphics2D) g.create();
         try {
-            
+
             // Draw routes, then airports, then airplanes, to
             // ensure objects don't overlap in unintended ways
             for (Drawable route : routes) {

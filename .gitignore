@@ -11,6 +11,9 @@ target/
 .vscode/*
 !.vscode/settings.json
 
+# ignore personal workspace files for zed too
+.zed/
+
 # Operating system files
 .DS_Store
 Thumbs.db

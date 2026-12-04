@@ -14,7 +14,7 @@ public class Airplane implements Drawable {
     private static final double LENGTH = 20;
     private static final double WAIT_DURATION = 1.0;
     
-    private final Route route;
+    private final Rotation route;
 
     private int leg;
     private double distanceOnLeg;
@@ -22,7 +22,7 @@ public class Airplane implements Drawable {
     private double speed;
     private double waitSeconds;
 
-    public Airplane(Route route) {
+    public Airplane(Rotation route) {
         this.route = route;
         this.leg = 0;
         this.distanceOnLeg = 0;
@@ -31,7 +31,7 @@ public class Airplane implements Drawable {
         this.waitSeconds = 0;
     }
 
-    public Airplane(Route route, double speed) {
+    public Airplane(Rotation route, double speed) {
         this.route = route;
         this.leg = 0;
         this.distanceOnLeg = 0;
