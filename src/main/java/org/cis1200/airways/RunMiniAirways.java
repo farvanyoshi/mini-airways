@@ -11,7 +11,6 @@ public class RunMiniAirways implements Runnable {
 
         // all components live in top level frame?
         final JFrame frame = new JFrame("Top Level Frame");
-        frame.setLocation(300, 300);
 
         final CardLayout screens = new CardLayout();
         JPanel cards = new JPanel(screens);
@@ -20,9 +19,11 @@ public class RunMiniAirways implements Runnable {
         
         // status
         final JLabel status = new JLabel("Running...");
+
+        JLabel freePlanes = new JLabel();
         
         // main playing area
-        final GamePanel gamePanel = new GamePanel(status);
+        final GamePanel gamePanel = new GamePanel(status, freePlanes);
         frame.add(gamePanel, BorderLayout.CENTER);
 
         // TODO: make look nice
@@ -37,7 +38,23 @@ public class RunMiniAirways implements Runnable {
         
         JPanel clock = new JPanel();
         JPanel backArrow = new JPanel();
+
+
         JPanel fleet = new JPanel();
+
+        JButton unassignPlane = new JButton("- Plane");
+        unassignPlane.addActionListener(event -> {
+            gamePanel.requestRecallFromSelected();
+        });
+
+        JButton assignPlane = new JButton("+ Plane");
+        assignPlane.addActionListener(event -> {
+            gamePanel.assignPlaneToSelected();
+        });
+
+        fleet.add(freePlanes);
+        fleet.add(unassignPlane);
+        fleet.add(assignPlane);
         
         JLayeredPane layers = new JLayeredPane() {
             @Override 
@@ -71,9 +88,8 @@ public class RunMiniAirways implements Runnable {
 
         // put the frame on the screen
         frame.pack();
+        frame.setExtendedState(frame.getExtendedState() | JFrame.MAXIMIZED_BOTH);
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.setVisible(true);
-
-        gamePanel.setupDemoGame();
     }
 }

@@ -12,7 +12,7 @@ import java.awt.geom.Rectangle2D;
  */
 public class Airplane implements Drawable {
     // all the defaults
-    private static final double DEFAULT_SPEED = 10;
+    private static final double DEFAULT_SPEED = 200;
 
     private static final double LENGTH = 20;
     private static final double WAIT_DURATION = 1.0;
@@ -29,6 +29,7 @@ public class Airplane implements Drawable {
 
     private Airport lastAirport;
 
+    private boolean recallRequested;
 
     public Airplane(Route route, Airport start, double speed) {
         this.route = route;
@@ -43,7 +44,11 @@ public class Airplane implements Drawable {
 
     // only used for demo i think?
     public Airplane(Route route, double speed) {
-        this(route, route.get(0), speed);
+        this(route, route.getFirst(), speed);
+    }
+
+    public Airplane(Route route) {
+        this(route, route.getFirst(), DEFAULT_SPEED);
     }
 
     public void advance(double elapsed) {
@@ -89,9 +94,26 @@ public class Airplane implements Drawable {
         waitSeconds = WAIT_DURATION;
     }
 
+    public boolean onRoute(Route route) {
+        return this.route == route;
+    }
+
+    public boolean recalled() {
+        return recallRequested;
+    }
+
+    public void markForRemoval() {
+        recallRequested = true;
+    }
+
+    public boolean grounded() {
+        return currentLeg == null;
+    }
+
     // TODO: do smth better than a square
     @Override
     public void draw(Graphics2D g) {
+        if (grounded()) return;
         Point2D midpoint = currentLeg == null ? lastAirport.center() : currentLeg.getPosition(distanceOnLeg);
         Rectangle2D rect = new Rectangle2D.Double(
             midpoint.getX() - LENGTH, midpoint.getY() - LENGTH,

@@ -5,6 +5,7 @@ import java.awt.event.MouseEvent;
 import java.awt.geom.Point2D;
 import java.awt.event.MouseAdapter;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 
 import javax.swing.*;
@@ -55,8 +56,12 @@ public class GamePanel extends JPanel {
 
     private int freePlanes;
 
-    public GamePanel(JLabel status) {
+    private JLabel freePlanesLabel;
+
+    public GamePanel(JLabel status, JLabel freePlanesLabel) {
         setBorder(BorderFactory.createLineBorder(Color.BLACK));
+
+        this.freePlanesLabel = freePlanesLabel;
 
         Timer timer = new Timer(INTERVAL, e -> tick());
         timer.start();
@@ -95,10 +100,10 @@ public class GamePanel extends JPanel {
                 // for extending current route
 
                 // for selecting route
+                clickStart = point;
                 for (Route route : routes) {
                     if (route.contains(point)) {
                         pressedRoute = route;
-                        clickStart = point;
                         return;
                     }
                 }
@@ -110,8 +115,9 @@ public class GamePanel extends JPanel {
                 if (pressed != null) {
                     clickEnd.setLocation(point);
                     repaint();
-                } else if (pressedRoute != null && clickStart.distance(point) > CLICK_TOLERANCE) {
+                } else if (clickStart != null && clickStart.distance(point) > CLICK_TOLERANCE) {
                     pressedRoute = null;
+                    clickStart = null;
                 }
             }
 
@@ -127,7 +133,7 @@ public class GamePanel extends JPanel {
                         }
                     }
                     pressed = null;
-                } else if (pressedRoute != null && clickStart.distance(point) <= CLICK_TOLERANCE) {
+                } else if (clickStart != null && clickStart.distance(point) <= CLICK_TOLERANCE) {
                     selectedRoute = (selectedRoute != pressedRoute) ? pressedRoute : null;
                 }
                 pressedRoute = null;
@@ -143,7 +149,7 @@ public class GamePanel extends JPanel {
     }
 
     public void setupDemoGame() {
-        freePlanes = 2;
+        setFreePlanes(2);
 
         airports.clear();
         airplanes.clear();
@@ -185,8 +191,19 @@ public class GamePanel extends JPanel {
             long now = System.nanoTime();
             double elapsed = (now - lastNanoTime) / NS_PER_S;
             lastNanoTime = now;
-            for (Airplane airplane : airplanes) {
-                airplane.advance(elapsed);
+
+            // using explicit iterator bc for-each would throw ConcurrentModificationException
+            // and regular for loop would have to account for changing final index
+            Iterator<Airplane> airplanesIterator = airplanes.iterator();
+            while (airplanesIterator.hasNext()) {
+                Airplane airplane = airplanesIterator.next();
+                if (airplane.recalled() && airplane.grounded()) {
+                    airplanesIterator.remove();
+                    setFreePlanes(freePlanes + 1);
+                    continue;
+                } else {
+                    airplane.advance(elapsed);
+                }
             }
 
             repaint();
@@ -196,7 +213,9 @@ public class GamePanel extends JPanel {
     private void applyRouteDrop(Airport airport) {
         if (draggedEndpoint == null) {
             if (!pressed.equals(airport)) {
-                routes.add(createRoute(List.of(pressed, airport)));
+                Route newRoute = createRoute(List.of(pressed, airport));
+                routes.add(newRoute);
+                assignPlane(newRoute);
             }
             return;
         }
@@ -211,6 +230,31 @@ public class GamePanel extends JPanel {
                 selectedRoute.addLast(airport);
             }
         }
+    }
+
+    private void assignPlane(Route route) {
+        if (route == null || freePlanes <= 0) return;
+        airplanes.add(new Airplane(route));
+        setFreePlanes(freePlanes - 1);
+    }
+
+    public void assignPlaneToSelected() {
+        assignPlane(selectedRoute);
+    }
+
+    // doesn't actually unassign, just marks for tick to remove it at next landing
+    private void requestRecall(Route route) {
+        if (route == null) return;
+        for (Airplane airplane : airplanes) {
+            if (airplane.onRoute(route) && !airplane.recalled()) {
+                airplane.markForRemoval();
+                break;
+            }
+        }
+    }
+
+    public void requestRecallFromSelected() {
+        requestRecall(selectedRoute);
     }
 
     private Route createRoute(List<Airport> stops) {
@@ -278,5 +322,14 @@ public class GamePanel extends JPanel {
     @Override
     public Dimension getPreferredSize() {
         return new Dimension(COURT_WIDTH, COURT_HEIGHT);
+    }
+
+    public int getFreePlanes() {
+        return freePlanes;
+    }
+
+    private void setFreePlanes(int count) {
+        freePlanes = count;
+        freePlanesLabel.setText("Free planes: " + freePlanes);
     }
 }

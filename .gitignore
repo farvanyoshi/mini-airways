@@ -4,16 +4,8 @@ target/
 # Compiled Java files
 *.class
 
-# Local Python environment (not used by this Java project)
-.venv/
+# all hidden files
+.*
 
-# Keep shared VS Code settings; ignore personal workspace files
-.vscode/*
-!.vscode/settings.json
-
-# ignore personal workspace files for zed too
-.zed/
-
-# Operating system files
-.DS_Store
+# operating system files
 Thumbs.db
