@@ -1,5 +1,6 @@
 package org.cis1200.airways;
 
+import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
@@ -11,17 +12,20 @@ import java.util.List;
  */
 public final class Route implements Drawable {
     // switch to true for curvy routes, cuz i can't choose which to use
-    private static final boolean CURVED_ROUTES = false;
-
-    private final boolean curved;
+    private final Color color;
+    private boolean loop;
 
     // using collection to allow for multi-stop routes
     private final List<Airport> stops;
     private final List<Leg> legs;
 
-    Route(List<Airport> stops, boolean curved) {
-        this.curved = curved;
+    Route(List<Airport> stops, Color color) {
+        this.color = color;
         this.stops = new ArrayList<>(stops);
+        if (stops.getFirst() == stops.getLast()) {
+            loop = true;
+            this.stops.removeLast();
+        }
         
         if (stops.size() < 2) {
             throw new IllegalArgumentException("A route requires at least two stops.");
@@ -42,11 +46,18 @@ public final class Route implements Drawable {
     }
 
     Route(List<Airport> stops) {
-        this(stops, CURVED_ROUTES);
+        this(stops, Color.BLACK);
     }
 
     public boolean contains(Airport airport) {
         return stops.contains(airport);
+    }
+
+    public boolean contains(double inputX, double inputY) {
+        for (Leg leg : legs) {
+            if (leg.contains(inputX, inputY)) return true;
+        }
+        return false;
     }
 
     public Airport get(int index) {
@@ -58,11 +69,7 @@ public final class Route implements Drawable {
     }
 
     private Leg makeLeg(Airport start, Airport end) {
-        return (
-        curved ?
-        new CurvedLeg(start, end) :
-        new StraightLeg(start, end)
-        );
+        return new Leg(start.center(), end.center());
     }
 
     public Departure getDeparture(Airport departure, int direction) {
@@ -72,6 +79,9 @@ public final class Route implements Drawable {
             nextStopIndex = 1;
             direction = 1;
         } else if (nextStopIndex > numStops() - 1) {
+            if (loop) {
+                nextStopIndex = 0;
+            }
             nextStopIndex = numStops() - 2;
             direction = -1;
         }
@@ -91,6 +101,10 @@ public final class Route implements Drawable {
     }
 
     public void append(Airport airport) {
+        if (airport == stops.getFirst()) {
+            loop = true;
+            return;
+        }
         legs.add(makeLeg(stops.getLast(), airport));
         stops.add(airport);
     }
@@ -122,8 +136,27 @@ public final class Route implements Drawable {
     // TODO: adjust stroke width
     @Override
     public void draw(Graphics2D g) {
-        for (Leg leg : legs) {
-            leg.draw(g);
+        Color oldColor = g.getColor();
+        try {
+            g.setColor(color);
+            for (Leg leg : legs) {
+                leg.draw(g);
+            }
+        } finally {
+            g.setColor(oldColor);
         }
+    }
+
+    public void drawSelected(Graphics2D g) {
+        Color oldColor = g.getColor();
+        try {
+            g.setColor(Color.BLACK);
+            for (Leg leg : legs) {
+                leg.outline(g);
+            }
+        } finally {
+            g.setColor(oldColor);
+        }
+        draw(g);
     }
 }

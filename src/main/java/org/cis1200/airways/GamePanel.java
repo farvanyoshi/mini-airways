@@ -2,6 +2,7 @@ package org.cis1200.airways;
 
 import java.awt.*;
 import java.awt.event.MouseEvent;
+import java.awt.geom.Point2D;
 import java.awt.event.MouseAdapter;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,6 +15,26 @@ public class GamePanel extends JPanel {
     private List<Airport> airports = new ArrayList<>();
     private List<Airplane> airplanes = new ArrayList<>();
     private List<Route> routes = new ArrayList<>();
+
+    private static final List<Color> ROUTE_COLORS = List.of(
+        Color.YELLOW,
+        Color.RED,
+        Color.BLUE,
+        Color.CYAN,
+        Color.GREEN,
+        Color.ORANGE
+    );
+
+    private static int currentColor = 0;
+
+    private Airport pressed;
+
+    private static final double CLICK_TOLERANCE = 5;
+    private Route pressedRoute;
+    private Point2D clickStart;
+    private Point2D clickEnd;
+
+    private Route selectedRoute;
 
     private boolean playing = false;
     private final JLabel status;
@@ -37,21 +58,70 @@ public class GamePanel extends JPanel {
 
         this.lastNanoTime = System.nanoTime();
 
-        addMouseListener(new MouseAdapter() {
+        MouseAdapter mouseHandler = new MouseAdapter() {
             @Override 
             public void mousePressed(MouseEvent m) {
                 int x = m.getX();
                 int y = m.getY();
+                pressedRoute = null;
 
-                // only implementing grabbing route endpoints for now
-                // that means i still need to be able to detect airport hits
-                
-                
+                // for making new route
+                for (Airport airport : airports) {
+                    if (airport.contains(x, y)) {
+                        pressed = airport;
+                        clickEnd = new Point2D.Double(x, y);
+                        return;
+                    }
+                }
+
+                // for extending current route
+
+                // for selecting route
+                for (Route route : routes) {
+                    if (route.contains(x, y)) {
+                        pressedRoute = route;
+                        clickStart = new Point2D.Double(x, y);
+                        break;
+                    }
+                }
             }
-        });
+
+            @Override
+            public void mouseDragged(MouseEvent m) {
+                if (pressed != null) {
+                    clickEnd.setLocation(m.getX(), m.getY());
+                    repaint();
+                } else if (pressedRoute != null && clickStart.distance(m.getPoint()) > CLICK_TOLERANCE) {
+                    pressedRoute = null;
+                }
+            }
+
+            @Override 
+            public void mouseReleased(MouseEvent m) {
+                int x = m.getX();
+                int y = m.getY();
+                if (pressed != null) {
+                    for (Airport airport : airports) {
+                        if (airport.contains(x, y)) {
+                            if (pressed != airport) {
+                                routes.add(createRoute(List.of(pressed, airport)));
+                            }
+                            break;
+                        }
+                    }
+                    pressed = null;
+                } else if (pressedRoute != null && clickStart.distance(x, y) <= CLICK_TOLERANCE) {
+                    selectedRoute = (selectedRoute != pressedRoute) ? pressedRoute : null;
+                }
+                pressedRoute = null;
+                repaint();
+            }
+        };
+
+        addMouseListener(mouseHandler);
+        addMouseMotionListener(mouseHandler);
 
         this.status = status;
-        // TODO: run a visual test by making some objects here and drawing them
     }
 
     public void setupDemoGame() {
@@ -72,9 +142,9 @@ public class GamePanel extends JPanel {
         airports.addAll(List.of(airport));
 
         routes.addAll(List.of(
-            new Route(List.of(airport[0], airport[1], airport[4])),
-            new Route(List.of(airport[6], airport[2], airport[3])),
-            new Route(List.of(airport[4], airport[5], airport[6]))
+            createRoute(List.of(airport[0], airport[1], airport[4])),
+            createRoute(List.of(airport[6], airport[2], airport[3])),
+            createRoute(List.of(airport[4], airport[5], airport[6]))
         ));
 
         airplanes.addAll(List.of(
@@ -103,6 +173,13 @@ public class GamePanel extends JPanel {
         }
     }
 
+    private Route createRoute(List<Airport> stops) {
+        Color color = ROUTE_COLORS.get(currentColor);
+        Route route = new Route(stops, color);
+        currentColor = (currentColor + 1) % ROUTE_COLORS.size();
+        return route;
+    }
+
     @Override
     public void paintComponent(Graphics g) {
         super.paintComponent(g);
@@ -116,10 +193,19 @@ public class GamePanel extends JPanel {
                 route.draw(g2d);
             }
 
+            if (selectedRoute != null) selectedRoute.drawSelected(g2d);
+            
+            if (pressed != null) {
+                Color oldColor = g2d.getColor();
+                g2d.setColor(ROUTE_COLORS.get(currentColor));
+                (new Leg(pressed.center(), clickEnd)).draw(g2d);
+                g2d.setColor(oldColor);
+            }
+            
             for (Drawable airport : airports) {
                 airport.draw(g2d);
             }
-
+            
             for (Drawable airplane : airplanes) {
                 airplane.draw(g2d);
             }
