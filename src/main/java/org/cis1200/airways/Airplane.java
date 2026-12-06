@@ -58,7 +58,7 @@ public class Airplane implements Drawable {
             return;
         }
         
-        double length = currentLeg.getLength();
+        double length = currentLeg.length;
         distanceOnLeg += direction * elapsed * speed;
 
         boolean arrived = direction > 0 ? distanceOnLeg >= length : distanceOnLeg <= 0;
@@ -76,7 +76,7 @@ public class Airplane implements Drawable {
         destination = nextDeparture.destination();
         direction = nextDeparture.direction();
 
-        distanceOnLeg = direction == 1 ? 0 : currentLeg.getLength();
+        distanceOnLeg = direction == 1 ? 0 : currentLeg.length;
     }
 
     private void doArrival(double lastLegLength) {

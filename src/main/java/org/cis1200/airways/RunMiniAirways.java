@@ -13,13 +13,61 @@ public class RunMiniAirways implements Runnable {
         final JFrame frame = new JFrame("Top Level Frame");
         frame.setLocation(300, 300);
 
+        final CardLayout screens = new CardLayout();
+        JPanel cards = new JPanel(screens);
+
+        final JPanel home = new JPanel();
+        
         // status
         final JLabel status = new JLabel("Running...");
-
+        
         // main playing area
         final GamePanel gamePanel = new GamePanel(status);
         frame.add(gamePanel, BorderLayout.CENTER);
 
+        // TODO: make look nice
+        // TODO: edit Swing "Look & Feel"
+        JButton play = new JButton("Play Demo");
+        play.addActionListener(event -> {
+            screens.show(cards, "game");
+            gamePanel.setupDemoGame();
+        });
+
+        home.add(play);
+        
+        JPanel clock = new JPanel();
+        JPanel backArrow = new JPanel();
+        JPanel fleet = new JPanel();
+        
+        JLayeredPane layers = new JLayeredPane() {
+            @Override 
+            public Dimension getPreferredSize() {
+                return gamePanel.getPreferredSize();
+            }
+            
+            @Override 
+            public void doLayout() {
+                gamePanel.setBounds(0, 0, getWidth(), getHeight());
+                
+                Dimension clockSize = clock.getPreferredSize();
+                clock.setBounds(getWidth() - clockSize.width - 16, 16, clockSize.width, clockSize.height);
+
+                Dimension arrowSize = backArrow.getPreferredSize();
+                backArrow.setBounds(16, 16, arrowSize.width, arrowSize.height);
+
+                Dimension fleetSize = fleet.getPreferredSize();
+                fleet.setBounds((getWidth() - fleetSize.width) / 2, getHeight() - fleetSize.height - 16, fleetSize.width, fleetSize.height);
+            }
+        };
+        
+        layers.add(gamePanel, JLayeredPane.DEFAULT_LAYER);
+        layers.add(clock, JLayeredPane.PALETTE_LAYER);
+        layers.add(backArrow, JLayeredPane.PALETTE_LAYER);
+        layers.add(fleet, JLayeredPane.PALETTE_LAYER);
+
+        cards.add(home, "home");
+        cards.add(layers, "game");
+        frame.add(cards, BorderLayout.CENTER);
 
         // put the frame on the screen
         frame.pack();

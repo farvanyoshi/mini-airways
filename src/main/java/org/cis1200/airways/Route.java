@@ -1,9 +1,14 @@
 package org.cis1200.airways;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.Stroke;
+import java.awt.geom.Area;
+import java.awt.geom.Line2D;
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 
 // i wish i could use a record :(
@@ -11,7 +16,15 @@ import java.util.List;
  * Route
  */
 public final class Route implements Drawable {
-    // switch to true for curvy routes, cuz i can't choose which to use
+    enum Endpoint {
+        START, END
+    }
+
+    private static final int EXTENSION_STEM_LENGTH = 55;
+    private static final int EXTENSION_BAR_LENGTH = 20;
+
+    private static final int EXTENSION_BAR_HALF_LENGTH = EXTENSION_BAR_LENGTH / 2;
+
     private final Color color;
     private boolean loop;
 
@@ -21,28 +34,17 @@ public final class Route implements Drawable {
 
     Route(List<Airport> stops, Color color) {
         this.color = color;
-        this.stops = new ArrayList<>(stops);
-        if (stops.getFirst() == stops.getLast()) {
-            loop = true;
-            this.stops.removeLast();
-        }
-        
         if (stops.size() < 2) {
             throw new IllegalArgumentException("A route requires at least two stops.");
         }
-        
+        if (new HashSet<>(stops).size() != stops.size()) {
+            throw new IllegalArgumentException("Each airport can appear only once on a route.");
+        }
+
+        this.stops = new ArrayList<>(stops);
         legs = new ArrayList<>();
 
-        for (int i = 0; i < stops.size() - 1; i++) {
-            Airport start = stops.get(i);
-            Airport end = stops.get(i + 1);
-            if (start.equals(end)) {
-                throw new IllegalArgumentException("Consecutive stops must differ.");
-            }
-
-            // I can't decide whether i like the straight routes or the curved routes so i made it chooseable
-            legs.add(makeLeg(start, end));
-        }
+        buildLegs();
     }
 
     Route(List<Airport> stops) {
@@ -53,15 +55,27 @@ public final class Route implements Drawable {
         return stops.contains(airport);
     }
 
-    public boolean contains(double inputX, double inputY) {
+    public Color getColor() {
+        return color;
+    }
+
+    public boolean contains(Point2D point) {
         for (Leg leg : legs) {
-            if (leg.contains(inputX, inputY)) return true;
+            if (leg.contains(point)) return true;
         }
         return false;
     }
 
     public Airport get(int index) {
         return stops.get(index);
+    }
+
+    public Airport getFirst() {
+        return stops.getFirst();
+    }
+
+    public Airport getLast() {
+        return stops.getLast();
     }
 
     public int indexOf(Airport airport) {
@@ -74,16 +88,21 @@ public final class Route implements Drawable {
 
     public Departure getDeparture(Airport departure, int direction) {
         int currentStopIndex = stops.indexOf(departure);
-		int nextStopIndex = stops.indexOf(departure) + direction;
-        if (nextStopIndex < 0) {
-            nextStopIndex = 1;
-            direction = 1;
-        } else if (nextStopIndex > numStops() - 1) {
+        if (currentStopIndex < 0) {
+            throw new IllegalArgumentException("Airport not in route");
+        }
+
+        int nextStopIndex = currentStopIndex + direction;
+        if (nextStopIndex < 0 || nextStopIndex >= numStops()) {
             if (loop) {
-                nextStopIndex = 0;
+                // can't use modulo operator bc eg. -1 % 3 = -1, which is not valid index
+                // but that can happen if the plane is going backwards from first airport
+                // floorMod gives 2 instead, which is accurate
+                Airport nextStop = get(Math.floorMod(nextStopIndex, numStops()));
+                return new Departure(legs.getLast(), nextStop, direction);
             }
-            nextStopIndex = numStops() - 2;
-            direction = -1;
+            direction = -direction;
+            nextStopIndex = currentStopIndex + direction;
         }
 
         return new Departure(
@@ -91,22 +110,53 @@ public final class Route implements Drawable {
             get(nextStopIndex),
             direction
         );
-	}
-
-    public void add(Airport airport, int index) {
-        legs.remove(1);
-        legs.add(makeLeg(stops.get(index), airport));
-        legs.add(makeLeg(airport, stops.get(index)));
-        stops.add(index, airport);
     }
 
-    public void append(Airport airport) {
-        if (airport == stops.getFirst()) {
-            loop = true;
-            return;
+    private void buildLegs() {
+        legs.clear();
+        for (int i = 0; i < numStops() - 1; i++) {
+            legs.addLast(makeLeg(stops.get(i), stops.get(i + 1)));
         }
-        legs.add(makeLeg(stops.getLast(), airport));
-        stops.add(airport);
+
+        if (loop) {
+            legs.addLast(makeLeg(stops.getLast(), stops.getFirst()));
+        }
+    }
+
+    public void add(Airport airport, int index) {
+        checkNewStop(airport);
+        stops.add(index, airport);
+        buildLegs();
+    }
+
+    public void addFirst(Airport airport) {
+        checkNewStop(airport);
+        stops.addFirst(airport);
+        buildLegs();
+    }
+
+    public void addLast(Airport airport) {
+        checkNewStop(airport);
+        stops.addLast(airport);
+        buildLegs();
+    }
+
+    public boolean closeLoop() {
+        if (loop || numStops() < 3) {
+            return false;
+        }
+        loop = true;
+        buildLegs();
+        return true;
+    }
+
+    private void checkNewStop(Airport airport) {
+        if (loop) {
+            throw new IllegalStateException("A closed route cannot be extended.");
+        }
+        if (contains(airport)) {
+            throw new IllegalArgumentException("Each airport can appear only once on a route.");
+        }
     }
 
     public int numLegs() {
@@ -122,7 +172,7 @@ public final class Route implements Drawable {
             return 0;
         }
 
-        return legs.get(legIndex).getLength();
+        return legs.get(legIndex).length;
     }
 
     public Point2D getPosition(int legIndex, double distance) {
@@ -132,8 +182,7 @@ public final class Route implements Drawable {
 
         return legs.get(legIndex).getPosition(distance);
     }
-
-    // TODO: adjust stroke width
+    
     @Override
     public void draw(Graphics2D g) {
         Color oldColor = g.getColor();
@@ -158,5 +207,60 @@ public final class Route implements Drawable {
             g.setColor(oldColor);
         }
         draw(g);
+    }
+
+    // apparently no access modifier mean accessible in package, but not outside?
+    Area getExtension(Endpoint endpoint) {
+        if (loop) {
+            return new Area();
+        }
+        boolean isStart = endpoint == Endpoint.START;
+        Leg leg = isStart ? legs.getFirst() : legs.getLast();
+
+        // using this instead of null so i don't have to check it
+        if (leg.length == 0) {
+            return new Area();
+        }
+
+        Point2D start = leg.getPosition(0);
+        Point2D end = leg.getPosition(leg.length);
+
+        Point2D outer = isStart ? start : end;
+        Point2D inner = isStart ? end : start;
+
+        // direction vectors
+        double ux = (outer.getX() - inner.getX()) / leg.length;
+        double uy = (outer.getY() - inner.getY()) / leg.length;
+
+        double tipX = outer.getX() + EXTENSION_STEM_LENGTH * ux;
+        double tipY = outer.getY() + EXTENSION_STEM_LENGTH * uy;
+
+        Line2D stem = new Line2D.Double(outer.getX(), outer.getY(), tipX, tipY);
+        Line2D bar = new Line2D.Double(
+            tipX - EXTENSION_BAR_HALF_LENGTH * uy, tipY + EXTENSION_BAR_HALF_LENGTH * ux,
+            tipX + EXTENSION_BAR_HALF_LENGTH * uy, tipY - EXTENSION_BAR_HALF_LENGTH * ux
+        );
+
+        BasicStroke stemStroke = new BasicStroke(12f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER);
+        Area extension = new Area(stemStroke.createStrokedShape(stem));
+        extension.add(new Area(new BasicStroke(6f).createStrokedShape(bar)));
+        return extension;
+    }
+
+    public void drawExtension(Graphics2D g, Endpoint endpoint) {
+        Area extension = getExtension(endpoint);
+        Stroke oldStroke = g.getStroke();
+        Color oldColor = g.getColor();
+        try {
+            g.setStroke(new BasicStroke(4f));
+            g.setColor(Color.BLACK);
+            g.draw(extension);
+
+            g.setColor(color);
+            g.fill(extension);
+        } finally {
+            g.setStroke(oldStroke);
+            g.setColor(oldColor);
+        }
     }
 }

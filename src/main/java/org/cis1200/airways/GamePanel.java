@@ -9,7 +9,12 @@ import java.util.List;
 
 import javax.swing.*;
 
+// just don't feel like typing these a billion times
+import static org.cis1200.airways.Route.Endpoint.START;
+import static org.cis1200.airways.Route.Endpoint.END;
+
 public class GamePanel extends JPanel {
+    private Route.Endpoint draggedEndpoint = null;
 
     // collections to represent game state
     private List<Airport> airports = new ArrayList<>();
@@ -48,6 +53,8 @@ public class GamePanel extends JPanel {
 
     private long lastNanoTime;
 
+    private int freePlanes;
+
     public GamePanel(JLabel status) {
         setBorder(BorderFactory.createLineBorder(Color.BLACK));
 
@@ -61,15 +68,26 @@ public class GamePanel extends JPanel {
         MouseAdapter mouseHandler = new MouseAdapter() {
             @Override 
             public void mousePressed(MouseEvent m) {
-                int x = m.getX();
-                int y = m.getY();
+                Point2D point = m.getPoint();
                 pressedRoute = null;
+
+                if (selectedRoute != null) {
+                    for (Route.Endpoint endpoint : Route.Endpoint.values()) {
+                        if (selectedRoute.getExtension(endpoint).contains(point)) {
+                            draggedEndpoint = endpoint;
+                            pressed = endpoint == START ? selectedRoute.getFirst() : selectedRoute.getLast();
+                            clickEnd = point;
+                            repaint();
+                            return;
+                        }
+                    }
+                }
 
                 // for making new route
                 for (Airport airport : airports) {
-                    if (airport.contains(x, y)) {
+                    if (airport.contains(point)) {
                         pressed = airport;
-                        clickEnd = new Point2D.Double(x, y);
+                        clickEnd = point;
                         return;
                     }
                 }
@@ -78,42 +96,42 @@ public class GamePanel extends JPanel {
 
                 // for selecting route
                 for (Route route : routes) {
-                    if (route.contains(x, y)) {
+                    if (route.contains(point)) {
                         pressedRoute = route;
-                        clickStart = new Point2D.Double(x, y);
-                        break;
+                        clickStart = point;
+                        return;
                     }
                 }
             }
 
             @Override
             public void mouseDragged(MouseEvent m) {
+                Point2D point = m.getPoint();
                 if (pressed != null) {
-                    clickEnd.setLocation(m.getX(), m.getY());
+                    clickEnd.setLocation(point);
                     repaint();
-                } else if (pressedRoute != null && clickStart.distance(m.getPoint()) > CLICK_TOLERANCE) {
+                } else if (pressedRoute != null && clickStart.distance(point) > CLICK_TOLERANCE) {
                     pressedRoute = null;
                 }
             }
 
             @Override 
             public void mouseReleased(MouseEvent m) {
-                int x = m.getX();
-                int y = m.getY();
+                Point2D point = m.getPoint();
+
                 if (pressed != null) {
                     for (Airport airport : airports) {
-                        if (airport.contains(x, y)) {
-                            if (pressed != airport) {
-                                routes.add(createRoute(List.of(pressed, airport)));
-                            }
+                        if (airport.contains(point)) {
+                            applyRouteDrop(airport);
                             break;
                         }
                     }
                     pressed = null;
-                } else if (pressedRoute != null && clickStart.distance(x, y) <= CLICK_TOLERANCE) {
+                } else if (pressedRoute != null && clickStart.distance(point) <= CLICK_TOLERANCE) {
                     selectedRoute = (selectedRoute != pressedRoute) ? pressedRoute : null;
                 }
                 pressedRoute = null;
+                draggedEndpoint = null;
                 repaint();
             }
         };
@@ -125,6 +143,8 @@ public class GamePanel extends JPanel {
     }
 
     public void setupDemoGame() {
+        freePlanes = 2;
+
         airports.clear();
         airplanes.clear();
         routes.clear();
@@ -173,6 +193,26 @@ public class GamePanel extends JPanel {
         }
     }
 
+    private void applyRouteDrop(Airport airport) {
+        if (draggedEndpoint == null) {
+            if (!pressed.equals(airport)) {
+                routes.add(createRoute(List.of(pressed, airport)));
+            }
+            return;
+        }
+
+        Airport opposite = draggedEndpoint == START ? selectedRoute.getLast() : selectedRoute.getFirst();
+        if (airport.equals(opposite)) {
+            selectedRoute.closeLoop();
+        } else if (!selectedRoute.contains(airport)) {
+            if (draggedEndpoint == START) {
+                selectedRoute.addFirst(airport);
+            } else {
+                selectedRoute.addLast(airport);
+            }
+        }
+    }
+
     private Route createRoute(List<Airport> stops) {
         Color color = ROUTE_COLORS.get(currentColor);
         Route route = new Route(stops, color);
@@ -187,19 +227,40 @@ public class GamePanel extends JPanel {
         Graphics2D g2d = (Graphics2D) g.create();
         try {
 
+            g2d.setRenderingHint(
+                RenderingHints.KEY_ANTIALIASING,
+                RenderingHints.VALUE_ANTIALIAS_ON
+            );
+
             // Draw routes, then airports, then airplanes, to
             // ensure objects don't overlap in unintended ways
             for (Drawable route : routes) {
                 route.draw(g2d);
             }
 
-            if (selectedRoute != null) selectedRoute.drawSelected(g2d);
+            boolean creatingRoute = pressed != null && draggedEndpoint == null;
+
+            if (selectedRoute != null && !creatingRoute) {
+                selectedRoute.drawSelected(g2d);
+                
+                if (draggedEndpoint != START) {
+                    selectedRoute.drawExtension(g2d, START);
+                }
+
+                if (draggedEndpoint != END) {
+                    selectedRoute.drawExtension(g2d, END);
+                }
+            }
             
             if (pressed != null) {
-                Color oldColor = g2d.getColor();
-                g2d.setColor(ROUTE_COLORS.get(currentColor));
-                (new Leg(pressed.center(), clickEnd)).draw(g2d);
-                g2d.setColor(oldColor);
+                Leg preview = new Leg(pressed.center(), clickEnd);
+                g2d.setColor(Color.BLACK);
+                preview.outline(g2d);
+                g2d.setColor(draggedEndpoint == null
+                    ? ROUTE_COLORS.get(currentColor)
+                    : selectedRoute.getColor()
+                );
+                preview.draw(g2d);
             }
             
             for (Drawable airport : airports) {

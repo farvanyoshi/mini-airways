@@ -4,9 +4,9 @@ import java.awt.*;
 import java.awt.geom.*;
 
 class Leg {
-    private final Point2D start;
-    private final Point2D end;
-    private final double length;
+    public final Point2D start;
+    public final Point2D end;
+    public final double length;
     private final Line2D line;
     private final Shape area;
 
@@ -18,10 +18,6 @@ class Leg {
         this.area = new BasicStroke(12f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND).createStrokedShape(line);
     }
 
-    public double getLength() {
-        return length;
-    }
-
     public Point2D getPosition(double distance) {
         double param = Math.max(0, Math.min(1, distance / length));
 
@@ -31,8 +27,12 @@ class Leg {
         );
     }
 
-    public boolean contains(double inputX, double inputY) {
-        return area.contains(inputX, inputY);
+    public Point2D getLengthComponents() {
+        return new Point2D.Double(end.getX() - start.getX(), end.getY() - start.getY());
+    }
+
+    public boolean contains(Point2D point) {
+        return area.contains(point);
     }
 
     public void draw(Graphics2D g) {
