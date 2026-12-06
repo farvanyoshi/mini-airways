@@ -6,6 +6,10 @@ import java.awt.Graphics2D;
 import java.awt.Stroke;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
+import java.util.ArrayList;
+import java.util.List;
+
+// TODO: add subtypes of airplane for various airplanes (commercial airliners, business jets, etc.)
 
 /**
  * Airplane
@@ -31,11 +35,16 @@ public class Airplane implements Drawable {
 
     private boolean recallRequested;
 
+    private List<Passenger> passengers;
+
+    private final int capacity = 6;
+
     public Airplane(Route route, Airport start, double speed) {
         this.route = route;
         this.lastAirport = start;
         this.speed = speed;
         this.direction = 1;
+        this.passengers = new ArrayList<>();
     }
 
     public Airplane(Route route, Airport start) {
@@ -51,16 +60,16 @@ public class Airplane implements Drawable {
         this(route, route.getFirst(), DEFAULT_SPEED);
     }
 
-    public void advance(double elapsed) {
+    public int advance(double elapsed) {
         // slight delay to allow for passengers to board
         if (waitSeconds > 0) {
             waitSeconds = Math.max(0, waitSeconds - elapsed);
-            return;
+            return 0;
         }
 
         if (currentLeg == null) {
             doDeparture();
-            return;
+            return 0;
         }
         
         double length = currentLeg.length;
@@ -68,7 +77,7 @@ public class Airplane implements Drawable {
 
         boolean arrived = direction > 0 ? distanceOnLeg >= length : distanceOnLeg <= 0;
 
-        if (arrived) doArrival(length);
+        return arrived ? doArrival(length) : 0;
     }
 
     private void doDeparture() {
@@ -82,16 +91,30 @@ public class Airplane implements Drawable {
         direction = nextDeparture.direction();
 
         distanceOnLeg = direction == 1 ? 0 : currentLeg.length;
+
+        loadPassengers(destination);
     }
 
-    private void doArrival(double lastLegLength) {
+    private int doArrival(double lastLegLength) {
         lastAirport = destination;
         currentLeg = null;
         destination = null;
-
+        
         // locks plane to airport on arrival
         distanceOnLeg = direction > 0 ? lastLegLength : 0;
         waitSeconds = WAIT_DURATION;
+        return unloadPassengers();
+    }
+
+    private void loadPassengers(Airport destination) {
+        // prepareDeparture will return a list of up to `capacity` passengers
+        passengers.addAll(lastAirport.prepareDeparture(capacity - passengers.size(), destination));
+    }
+
+    private int unloadPassengers() {
+        int delivered = lastAirport.receiveArrival(passengers);
+        passengers.clear();
+        return delivered;
     }
 
     public boolean onRoute(Route route) {
@@ -126,10 +149,10 @@ public class Airplane implements Drawable {
         Stroke oldStroke = g.getStroke();
         Color oldColor = g.getColor();
         try {
-            g.setColor(new Color(220, 235, 250));
+            g.setColor(Color.LIGHT_GRAY);
             g.fill(rect);
 
-            g.setColor(new Color(35, 55, 75));
+            g.setColor(Color.BLACK);
             g.setStroke(new BasicStroke(3f));
             g.draw(rect);
         } finally {

@@ -3,7 +3,7 @@ package org.cis1200.airways;
 import java.awt.*;
 import java.awt.geom.*;
 
-class Leg {
+class Leg implements Drawable {
     public final Point2D start;
     public final Point2D end;
     public final double length;

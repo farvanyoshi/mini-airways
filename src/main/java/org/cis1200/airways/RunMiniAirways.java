@@ -21,9 +21,10 @@ public class RunMiniAirways implements Runnable {
         final JLabel status = new JLabel("Running...");
 
         JLabel freePlanes = new JLabel();
+        JLabel delivered = new JLabel("Passengers delivered: 0");
         
         // main playing area
-        final GamePanel gamePanel = new GamePanel(status, freePlanes);
+        final GamePanel gamePanel = new GamePanel(status, freePlanes, delivered);
         frame.add(gamePanel, BorderLayout.CENTER);
 
         // TODO: make look nice
@@ -36,9 +37,11 @@ public class RunMiniAirways implements Runnable {
 
         home.add(play);
         
-        JPanel clock = new JPanel();
-        JPanel backArrow = new JPanel();
+        JPanel gameInfo = new JPanel();
 
+        gameInfo.add(delivered);
+
+        JPanel backArrow = new JPanel();
 
         JPanel fleet = new JPanel();
 
@@ -66,8 +69,8 @@ public class RunMiniAirways implements Runnable {
             public void doLayout() {
                 gamePanel.setBounds(0, 0, getWidth(), getHeight());
                 
-                Dimension clockSize = clock.getPreferredSize();
-                clock.setBounds(getWidth() - clockSize.width - 16, 16, clockSize.width, clockSize.height);
+                Dimension clockSize = gameInfo.getPreferredSize();
+                gameInfo.setBounds(getWidth() - clockSize.width - 16, 16, clockSize.width, clockSize.height);
 
                 Dimension arrowSize = backArrow.getPreferredSize();
                 backArrow.setBounds(16, 16, arrowSize.width, arrowSize.height);
@@ -78,7 +81,7 @@ public class RunMiniAirways implements Runnable {
         };
         
         layers.add(gamePanel, JLayeredPane.DEFAULT_LAYER);
-        layers.add(clock, JLayeredPane.PALETTE_LAYER);
+        layers.add(gameInfo, JLayeredPane.PALETTE_LAYER);
         layers.add(backArrow, JLayeredPane.PALETTE_LAYER);
         layers.add(fleet, JLayeredPane.PALETTE_LAYER);
 

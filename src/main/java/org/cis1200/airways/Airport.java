@@ -2,16 +2,40 @@ package org.cis1200.airways;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Stroke;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Point2D;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Queue;
 
 /**
  * Airport
  */
-public record Airport(double x, double y) implements Drawable {
+public final class Airport implements Drawable {
 	private static final double RADIUS = 40;
+
+    // for capacity indicator color
+    private static final int INDICATOR_COLOR_STEPS = 21;
+    private static final Color[] INTERPOLATE_COLORS = {Color.GREEN, Color.YELLOW, Color.RED};
+
+    public final double x;
+    public final double y;
+
+    private Queue<Passenger> passengers;
+    private final int capacity = 20;
+
+    public Airport(double x, double y) {
+        this.x = x;
+        this.y = y;
+
+        passengers = new ArrayDeque<>();
+    }
 
 	public Point2D center() {
         return new Point2D.Double(x, y);
@@ -37,15 +61,98 @@ public record Airport(double x, double y) implements Drawable {
         Stroke oldStroke = g.getStroke();
         Color oldColor = g.getColor();
         try {
-            g.setColor(new Color(220, 235, 250));
+            g.setColor(getCapacityColor().brighter());
             g.fill(circle);
-
-            g.setColor(new Color(35, 55, 75));
+            
+            g.setColor(Color.BLACK);
             g.setStroke(new BasicStroke(3f));
             g.draw(circle);
+            drawWaitingPassengers(g);
         } finally {
             g.setStroke(oldStroke);
             g.setColor(oldColor);
         }
+
+    }
+
+    // thought it would be cool to make a color interpolation based indicator
+    // for how full the airport was
+    //
+    // i lowk overengineered the hell out of this
+    private Color getCapacityColor() {
+        double relCap = (double) passengers.size() / capacity;
+        relCap = Math.max(0f, Math.min(1f, relCap)); // just in case
+        relCap = Math.round(relCap * (INDICATOR_COLOR_STEPS - 1)) / (INDICATOR_COLOR_STEPS - 1.0);
+
+        double scaled = relCap * (INTERPOLATE_COLORS.length - 1);
+        int index = Math.min((int) scaled, INTERPOLATE_COLORS.length - 2);
+
+        Color c1 = INTERPOLATE_COLORS[index];
+        Color c2 = INTERPOLATE_COLORS[index + 1];
+
+        double t = (relCap <= 0.5 ? relCap : relCap - 0.5) * 2;
+
+        int r = (int) Math.round(c1.getRed() + t * (c2.getRed() - c1.getRed()));
+        int g = (int) Math.round(c1.getGreen() + t * (c2.getGreen() - c1.getGreen()));
+        int b = (int) Math.round(c1.getBlue() + t * (c2.getBlue() - c1.getBlue()));
+
+        return new Color(r, g, b);
+    }
+
+    private void drawWaitingPassengers(Graphics2D g) {
+        int count = passengers.size();
+        if (count == 0) return;
+
+        Graphics2D textGraphics = (Graphics2D) g.create();
+        try {
+            textGraphics.setFont(g.getFont().deriveFont(Font.BOLD, 18f));
+            textGraphics.setColor(Color.BLACK);
+
+            String text = Integer.toString(count);
+            FontMetrics metrics = g.getFontMetrics();
+
+            // who decided to make the point used for rendering completely arbitrary
+            // for every single thing
+            float leftEdge = (float) (x - metrics.stringWidth(text) / 2.0);
+            float baseline = (float) (y + (metrics.getAscent() - metrics.getDescent()) / 2.0);
+
+            textGraphics.drawString(text, leftEdge, baseline);
+        } finally {
+            textGraphics.dispose();
+        }
+    }
+
+    public static double getRadius() {
+        return RADIUS;
+    }
+
+    // package-private bc GamePanel needs it to spawn passengers
+    void enqueuePassenger(Passenger passenger) {
+        passengers.add(passenger);
+    }
+
+    public int receiveArrival(List<Passenger> arrivals) {
+        int delivered = 0;
+        for (Passenger passenger : arrivals) {
+            if (passenger.getDestination() == this) {
+                delivered++;
+            } else {
+                enqueuePassenger(passenger);
+            }
+        }
+        return delivered;
+    }
+
+    public List<Passenger> prepareDeparture(int capacity, Airport nextStop) {
+        List<Passenger> departingPassengers = new ArrayList<>();
+        Iterator<Passenger> passengersIterator = passengers.iterator();
+        while (passengersIterator.hasNext() && departingPassengers.size() < capacity) {
+            Passenger passenger = passengersIterator.next();
+            if (passenger.nextStop() == nextStop) {
+                departingPassengers.add(passenger);
+                passengersIterator.remove();
+            }
+        }
+        return departingPassengers;
     }
 }
