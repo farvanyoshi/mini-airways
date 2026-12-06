@@ -1,9 +1,8 @@
 package org.cis1200.airways;
 
 import java.awt.*;
-import java.awt.event.KeyAdapter;
 import java.awt.event.MouseEvent;
-import java.awt.event.MouseListener;
+import java.awt.event.MouseAdapter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,7 +13,7 @@ public class GamePanel extends JPanel {
     // collections to represent game state
     private List<Airport> airports = new ArrayList<>();
     private List<Airplane> airplanes = new ArrayList<>();
-    private List<Rotation> routes = new ArrayList<>();
+    private List<Route> routes = new ArrayList<>();
 
     private boolean playing = false;
     private final JLabel status;
@@ -38,11 +37,15 @@ public class GamePanel extends JPanel {
 
         this.lastNanoTime = System.nanoTime();
 
-        addMouseListener(new MouseListener() {
+        addMouseListener(new MouseAdapter() {
             @Override 
             public void mousePressed(MouseEvent m) {
                 int x = m.getX();
                 int y = m.getY();
+
+                // only implementing grabbing route endpoints for now
+                // that means i still need to be able to detect airport hits
+                
                 
             }
         });
@@ -69,9 +72,9 @@ public class GamePanel extends JPanel {
         airports.addAll(List.of(airport));
 
         routes.addAll(List.of(
-            new Rotation(List.of(airport[0], airport[1], airport[4])),
-            new Rotation(List.of(airport[6], airport[2], airport[3])),
-            new Rotation(List.of(airport[4], airport[5], airport[6]))
+            new Route(List.of(airport[0], airport[1], airport[4])),
+            new Route(List.of(airport[6], airport[2], airport[3])),
+            new Route(List.of(airport[4], airport[5], airport[6]))
         ));
 
         airplanes.addAll(List.of(

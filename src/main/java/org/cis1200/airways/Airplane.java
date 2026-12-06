@@ -11,32 +11,39 @@ import java.awt.geom.Rectangle2D;
  * Airplane
  */
 public class Airplane implements Drawable {
+    // all the defaults
+    private static final double DEFAULT_SPEED = 10;
+
     private static final double LENGTH = 20;
     private static final double WAIT_DURATION = 1.0;
     
-    private final Rotation route;
+    private final Route route;
+    private final double speed;
 
-    private int leg;
-    private double distanceOnLeg;
+    private Leg currentLeg;
+    private Airport destination;
+    
+    private double distanceOnLeg = 0;
     private int direction;
-    private double speed;
-    private double waitSeconds;
+    private double waitSeconds = 0;
 
-    public Airplane(Rotation route) {
+    private Airport lastAirport;
+
+
+    public Airplane(Route route, Airport start, double speed) {
         this.route = route;
-        this.leg = 0;
-        this.distanceOnLeg = 0;
+        this.lastAirport = start;
+        this.speed = speed;
         this.direction = 1;
-        this.speed = 10;
-        this.waitSeconds = 0;
     }
 
-    public Airplane(Rotation route, double speed) {
-        this.route = route;
-        this.leg = 0;
-        this.distanceOnLeg = 0;
-        this.direction = 1;
-        this.speed = speed;
+    public Airplane(Route route, Airport start) {
+        this(route, start, DEFAULT_SPEED);
+    }
+
+    // only used for demo i think?
+    public Airplane(Route route, double speed) {
+        this(route, route.get(0), speed);
     }
 
     public void advance(double elapsed) {
@@ -45,33 +52,47 @@ public class Airplane implements Drawable {
             waitSeconds = Math.max(0, waitSeconds - elapsed);
             return;
         }
+
+        if (currentLeg == null) {
+            doDeparture();
+            return;
+        }
         
-        double length = route.getLegLength(leg);
+        double length = currentLeg.getLength();
         distanceOnLeg += direction * elapsed * speed;
 
         boolean arrived = direction > 0 ? distanceOnLeg >= length : distanceOnLeg <= 0;
 
-        if (!arrived) {
-            return;
-        }
+        if (arrived) doArrival(length);
+    }
+
+    private void doDeparture() {
+        int lastAirportIndex = route.indexOf(lastAirport);
+        if (lastAirportIndex == -1) return;
+
+        Departure nextDeparture = route.getDeparture(lastAirport, direction);
+
+        currentLeg = nextDeparture.travelLeg();
+        destination = nextDeparture.destination();
+        direction = nextDeparture.direction();
+
+        distanceOnLeg = direction == 1 ? 0 : currentLeg.getLength();
+    }
+
+    private void doArrival(double lastLegLength) {
+        lastAirport = destination;
+        currentLeg = null;
+        destination = null;
 
         // locks plane to airport on arrival
-        distanceOnLeg = direction > 0 ? length : 0;
+        distanceOnLeg = direction > 0 ? lastLegLength : 0;
         waitSeconds = WAIT_DURATION;
-
-        int nextLeg = leg + direction;
-        if (nextLeg < 0 || nextLeg >= route.numLegs()) {
-            direction = -direction;
-        } else {
-            leg = nextLeg;
-            distanceOnLeg = direction > 0 ? 0 : route.getLegLength(leg);
-        }
     }
 
     // TODO: do smth better than a square
     @Override
     public void draw(Graphics2D g) {
-        Point2D midpoint = route.getPosition(leg, distanceOnLeg);
+        Point2D midpoint = currentLeg == null ? lastAirport.center() : currentLeg.getPosition(distanceOnLeg);
         Rectangle2D rect = new Rectangle2D.Double(
             midpoint.getX() - LENGTH, midpoint.getY() - LENGTH,
             2 * LENGTH, 2 * LENGTH
