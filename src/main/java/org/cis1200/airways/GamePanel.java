@@ -4,9 +4,15 @@ import java.awt.*;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Point2D;
 import java.awt.event.MouseAdapter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.Queue;
 
 import javax.swing.*;
 
@@ -60,6 +66,8 @@ public class GamePanel extends JPanel {
     private final JLabel passengersDeliveredLabel;
 
     public int completedJourneys;
+
+    private Map<Airport, Set<Airport>> graph = new HashMap<>();
 
     public GamePanel(JLabel status, JLabel freePlanesLabel, JLabel passengersDeliveredLabel) {
         setBorder(BorderFactory.createLineBorder(Color.BLACK));
@@ -133,7 +141,9 @@ public class GamePanel extends JPanel {
                     for (Airport airport : airports) {
                         if (airport.contains(point)) {
                             Route newRoute = applyRouteDrop(airport);
-                            if (newRoute != null) selectedRoute = newRoute;
+                            if (newRoute != null) {
+                                selectedRoute = newRoute;
+                            }
                             break;
                         }
                     }
@@ -152,6 +162,7 @@ public class GamePanel extends JPanel {
 
         this.status = status;
         this.completedJourneys = 0;
+        buildAirportGraph();
     }
     
     public void setupDemoGame() {
@@ -186,7 +197,13 @@ public class GamePanel extends JPanel {
             new Airplane(routes.get(2), 400)
         ));
 
-        airports.get(0).enqueuePassenger(new Passenger(airport[1]));
+        buildAirportGraph();
+
+        Passenger testPassenger = new Passenger(airport[2]);
+        testPassenger.setItinerary(findItinerary(airport[0], airport[2]));
+
+        airport[0].enqueuePassenger(testPassenger);
+
 
         playing = true;
         status.setText("Running...");
@@ -208,6 +225,7 @@ public class GamePanel extends JPanel {
                 if (airplane.recalled() && airplane.grounded()) {
                     airplanesIterator.remove();
                     setFreePlanes(freePlanes + 1);
+                    buildAirportGraph();
                     continue;
                 } else {
                     completedJourneys += airplane.advance(elapsed);
@@ -227,18 +245,21 @@ public class GamePanel extends JPanel {
             newRoute = createRoute(List.of(pressed, airport));
             routes.add(newRoute);
             assignPlane(newRoute);
+            buildAirportGraph();
             return newRoute;
         }
         
         Airport opposite = draggedEndpoint == START ? selectedRoute.getLast() : selectedRoute.getFirst();
         if (airport.equals(opposite)) {
             selectedRoute.closeLoop();
+            buildAirportGraph();
         } else if (!selectedRoute.contains(airport)) {
             if (draggedEndpoint == START) {
                 selectedRoute.addFirst(airport);
             } else {
                 selectedRoute.addLast(airport);
             }
+            buildAirportGraph();
         }
         return null;
     }
@@ -247,6 +268,7 @@ public class GamePanel extends JPanel {
         if (route == null || freePlanes <= 0) return;
         airplanes.add(new Airplane(route));
         setFreePlanes(freePlanes - 1);
+        buildAirportGraph();
     }
 
     public void assignPlaneToSelected() {
@@ -342,5 +364,102 @@ public class GamePanel extends JPanel {
     private void setFreePlanes(int count) {
         freePlanes = count;
         freePlanesLabel.setText("Free planes: " + freePlanes);
+    }
+
+    // idk why, but writing this function felt like word salad
+    // i have no clue if this works
+    public void buildAirportGraph() {
+        graph.clear();
+
+        // ew nasty double for loop
+        // oh no O(n^2) time complexity
+        // ig i don't allocate enough objects for that to matter tho
+        for (Route route : routes) {
+            // to check which direction the connections need to be build on the loop
+            boolean loop = route.isLoop();
+            boolean forward = false;
+            boolean backward = false;
+
+            for (Airplane airplane : airplanes) {
+                if (!airplane.onRoute(route)) continue;
+
+                if (!loop) {
+                    forward = true;
+                    backward = true;
+                    break;
+                }
+
+                if (airplane.getDirection() > 0) {
+                    forward = true;
+                } else {
+                    backward = true;
+                }
+
+            }
+
+            if (!forward && !backward) continue;
+
+            int stopCount = route.numStops();
+            for (int i = 0; i < route.numLegs(); i++) {
+                Airport first = route.get(i);
+                Airport second = route.get((i + 1) % stopCount);
+
+                if (forward) addConnection(first, second);
+                if (backward) addConnection(second, first);
+            }
+        }
+    }
+
+    public List<Airport> findItinerary(Airport start, Airport destination) {
+        Queue<Airport> searchEdge = new ArrayDeque<>();
+        Map<Airport, Airport> visitedPaths = new HashMap<>();
+
+        searchEdge.add(start);
+        visitedPaths.put(start, start);
+
+        while (!searchEdge.isEmpty()) {
+            Airport current = searchEdge.poll();
+
+            if (current == destination) {
+                List<Airport> itinerary = new ArrayList<>();
+                // backtrack through previous to find path back
+                for (Airport stop = destination; stop != start; stop = visitedPaths.get(stop)) {
+                    itinerary.addFirst(stop);
+                }
+                return itinerary;
+            }
+
+            // getOrDefault allows for easier handling of failure case i think
+            for (Airport neighbor : graph.getOrDefault(current, Set.of())) {
+                if (!visitedPaths.containsKey(neighbor)) {
+                    visitedPaths.put(neighbor, current);
+                    searchEdge.add(neighbor);
+                }
+            }
+        }
+
+        return List.of();
+    }
+
+    public List<Airport> planTrip(Passenger passenger, Airport fromAirport) {
+        return findItinerary(fromAirport, passenger.getDestination());
+    }
+
+    private void addConnection(Airport start, Airport end) {
+        if (!graph.containsKey(start)) {
+            graph.put(start, new HashSet<Airport>(Set.of(end)));
+        } else {
+            graph.get(start).add(end);
+        }
+
+        if (!graph.containsKey(end)) {
+            graph.put(end, new HashSet<Airport>(Set.of(start)));
+        } else {
+            graph.get(end).add(start);
+        }
+    }
+
+    private Passenger createPassenger()  {
+        return null;
     }
 }

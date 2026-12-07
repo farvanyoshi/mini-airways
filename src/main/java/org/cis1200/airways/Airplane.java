@@ -121,6 +121,10 @@ public class Airplane implements Drawable {
         return this.route == route;
     }
 
+    public Route getRoute() {
+        return new Route(this.route);
+    }
+
     public boolean recalled() {
         return recallRequested;
     }
@@ -159,6 +163,10 @@ public class Airplane implements Drawable {
             g.setStroke(oldStroke);
             g.setColor(oldColor);
         }
+    }
+
+    public int getDirection() {
+        return direction;
     }
     
 }

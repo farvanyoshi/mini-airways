@@ -105,11 +105,11 @@ public final class Airport implements Drawable {
 
         Graphics2D textGraphics = (Graphics2D) g.create();
         try {
-            textGraphics.setFont(g.getFont().deriveFont(Font.BOLD, 18f));
+            textGraphics.setFont(g.getFont().deriveFont(Font.BOLD, 32f));
             textGraphics.setColor(Color.BLACK);
 
             String text = Integer.toString(count);
-            FontMetrics metrics = g.getFontMetrics();
+            FontMetrics metrics = textGraphics.getFontMetrics();
 
             // who decided to make the point used for rendering completely arbitrary
             // for every single thing
@@ -138,6 +138,7 @@ public final class Airport implements Drawable {
                 delivered++;
             } else {
                 enqueuePassenger(passenger);
+                passenger.recordArrival(this);
             }
         }
         return delivered;

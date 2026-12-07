@@ -1,20 +1,18 @@
 package org.cis1200.airways;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Passenger
  */
 class Passenger {
-    private Airport destination;
-    private List<Airport> itinerary;
+    private final Airport destination;
+    private List<Airport> itinerary = null;
     private int nextStopIndex = 0;
 
     public Passenger(Airport destination) {
         this.destination = destination;
-        
-        // TODO: implement proper BFS-based itinerary
-        this.itinerary = List.of(destination);
     }
 
     public Airport getDestination() {
@@ -23,5 +21,16 @@ class Passenger {
 
     public Airport nextStop() {
         return nextStopIndex < itinerary.size() ? itinerary.get(nextStopIndex) : null;
+    }
+
+    public void setItinerary(List<Airport> stops) {
+        nextStopIndex = 0;
+        itinerary = new ArrayList<>(stops);
+    }
+
+    public void recordArrival(Airport airport) {
+        if (airport == nextStop()) {
+            nextStopIndex++;
+        }
     }
 }

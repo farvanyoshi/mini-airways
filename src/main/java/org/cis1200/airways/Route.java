@@ -51,6 +51,10 @@ public final class Route implements Drawable {
         this(stops, Color.BLACK);
     }
 
+    Route(Route route) {
+        this(route.stops, route.color);
+    }
+
     public boolean contains(Airport airport) {
         return stops.contains(airport);
     }
@@ -262,5 +266,9 @@ public final class Route implements Drawable {
             g.setStroke(oldStroke);
             g.setColor(oldColor);
         }
+    }
+
+    public boolean isLoop() {
+        return loop;
     }
 }
