@@ -79,6 +79,8 @@ public class GamePanel extends JPanel {
 
     private double spawnTimer = 0;
 
+    private List<Route> retiringRoutes = new ArrayList<>();
+
     public GamePanel(JLabel status, JLabel freePlanesLabel, JLabel passengersDeliveredLabel) {
         setBorder(BorderFactory.createLineBorder(Color.BLACK));
 
@@ -202,6 +204,7 @@ public class GamePanel extends JPanel {
     }
     
     private void deleteRoute(Route route) {
+        retiringRoutes.add(route);
         routes.remove(route);
         if (selectedRoute == route) selectedRoute = null;
         requestRecall(route, true);
@@ -301,6 +304,12 @@ public class GamePanel extends JPanel {
                 }
             }
 
+            // we pray to code actions to teach us tricks like this
+            retiringRoutes.removeIf(route ->
+                airplanes.stream().noneMatch(airplane ->
+                    airplane.onRoute(route) && !airplane.grounded()
+                )
+            );
             
             repaint();
         }
@@ -376,6 +385,16 @@ public class GamePanel extends JPanel {
                 RenderingHints.KEY_ANTIALIASING,
                 RenderingHints.VALUE_ANTIALIAS_ON
             );
+
+            Graphics2D gt = (Graphics2D) g2d.create(); // for transparency of retiring routes
+            try {
+                gt.setComposite(AlphaComposite.SrcOver.derive(0.25f)); // sets to 25% opacity hopefully
+                for (Drawable route : retiringRoutes) {
+                    route.draw(gt);
+                }
+            } finally {
+                gt.dispose();
+            }
 
             // Draw routes, then airports, then airplanes, to
             // ensure objects don't overlap in unintended ways
