@@ -66,10 +66,8 @@ public final class Route implements Drawable, Iterable<Airport> {
     }
 
     public boolean contains(Point2D point) {
-        for (Leg leg : legs) {
-            if (leg.contains(point)) return true;
-        }
-        return false;
+        // i love streams
+        return legs.stream().anyMatch(leg -> leg.contains(point));
     }
 
     public Airport get(int index) {

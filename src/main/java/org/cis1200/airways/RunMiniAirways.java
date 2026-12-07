@@ -2,11 +2,18 @@ package org.cis1200.airways;
 
 import java.awt.*;
 import java.awt.event.WindowEvent;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.nio.file.NoSuchFileException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.function.Consumer;
 
 import javax.swing.*;
+import javax.swing.filechooser.FileNameExtensionFilter;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
 
 /**
  * Game Main class that specifies the frame and widgets of the GUI
@@ -52,22 +59,31 @@ public class RunMiniAirways implements Runnable {
         );
         frame.add(gamePanel, BorderLayout.CENTER);
 
-        defaultMap.addActionListener(event -> {
-            MapDefinition gameMap = loadDefaultMap();
-            screens.show(cards, "game");
-            gamePanel.startNewGame(gameMap);
-        });
-
-        customMap.addActionListener(event -> {
+        // you can do this in Ocaml so might as well try it in java
+        Consumer<MapSource> setupGame = source -> {
             try {
-                MapDefinition gameMap = loadCustomMap();
-            } catch (NoSuchFileException e) {
-                // tell the user that no file was chosen in a pop up
-                return;
+                MapDefinition map = source.load();
+                if (map == null) {
+                    return;
+                }
+
+                screens.show(cards, "game");
+                gamePanel.startNewGame(map);
+            } catch (IOException e) {
+                JOptionPane.showMessageDialog(
+                    frame, e.getMessage(), "Couldn't load map", JOptionPane.ERROR_MESSAGE
+                );
+            } catch (JsonParseException e) {
+                JOptionPane.showMessageDialog(
+                    frame, e.getMessage(), "Invalid JSON", JOptionPane.ERROR_MESSAGE
+                );
             }
-            screens.show(cards, "game");
-            gamePanel.startNewGame(gameMap);
-        });
+        };
+
+        defaultMap.addActionListener(event -> setupGame.accept(this::loadDefaultMap));
+
+        // fun closure to turn 1-arg function into 0-arg
+        customMap.addActionListener(event -> setupGame.accept(() -> loadCustomMap(frame)));
 
         chooseMap.add(defaultMap);
         chooseMap.add(customMap);
@@ -155,11 +171,42 @@ public class RunMiniAirways implements Runnable {
         frame.setVisible(true);
     }
 
-    private MapDefinition loadMap(InputStream input) {
+    // stupid functional thing won't work unless i add this guy
+    @FunctionalInterface
+    private interface MapSource {
+        MapDefinition load() throws IOException;
+    }
+
+    private MapDefinition parseMap(InputStream input) {
         InputStreamReader mapReader = new InputStreamReader(input);
         // need parser dependency cuz i aint parsing json by hand
 
-        // who is JSON
-        gson.fromJson(mapReader, MapDefinition.class)
+        // "who is JSON"
+        return new Gson().fromJson(mapReader, MapDefinition.class);
+    }
+
+    private MapDefinition loadDefaultMap() throws IOException {
+        try (InputStream input = RunMiniAirways.class.getResourceAsStream("/default.json")) {
+            if (input == null) {
+                throw new IOException("Could not find default.json");
+            }
+            return parseMap(input);
+        }
+    }
+
+    private MapDefinition loadCustomMap(Component parent) throws IOException {
+        // i'm guessing that this just uses the underlying os file picker
+        JFileChooser filePicker = new JFileChooser();
+        filePicker.setFileFilter(new FileNameExtensionFilter("JSON map files (*.json)", "json"));
+        filePicker.setAcceptAllFileFilterUsed(false);
+
+        if (filePicker.showOpenDialog(parent) != JFileChooser.APPROVE_OPTION) {
+            return null;
+        }
+
+        Path path = filePicker.getSelectedFile().toPath();
+        try (InputStream input = Files.newInputStream(path)) {
+            return parseMap(input);
+        }
     }
 }

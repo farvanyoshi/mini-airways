@@ -92,7 +92,7 @@ public final class Airport implements Drawable {
         Color c1 = INTERPOLATE_COLORS[index];
         Color c2 = INTERPOLATE_COLORS[index + 1];
 
-        double t = (relCap <= 0.5 ? relCap : relCap - 0.5) * 2;
+        double t = scaled - index;
 
         int r = (int) Math.round(c1.getRed() + t * (c2.getRed() - c1.getRed()));
         int g = (int) Math.round(c1.getGreen() + t * (c2.getGreen() - c1.getGreen()));

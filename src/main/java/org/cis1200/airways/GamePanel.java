@@ -43,7 +43,8 @@ public class GamePanel extends JPanel {
 
     private Airport pressedAirport;
 
-    private static final double CLICK_TOLERANCE = 5;
+    // keep tolerance consistent in pixels even as scale changes
+    private static final double CLICK_TOLERANCE_PX = 5;
     private Route pressedRoute;
     private Point2D clickStart;
     private Point2D clickEnd;
@@ -54,8 +55,8 @@ public class GamePanel extends JPanel {
     private boolean playing = false;
     private final JLabel status;
 
-    public static final int COURT_WIDTH = 2000;
-    public static final int COURT_HEIGHT = 1500;
+    public static final int DEFAULT_WIDTH = 1600;
+    public static final int DEFAULT_HEIGHT = 900;
 
     public static final int INTERVAL = 20;
 
@@ -84,6 +85,9 @@ public class GamePanel extends JPanel {
 
     private IntConsumer onGameOver;
 
+    private ArrayDeque<AirportSpec> pending = new ArrayDeque<>();
+    double gameElapsed;
+
     public GamePanel(JLabel status, JLabel freePlanesLabel, JLabel passengersDeliveredLabel, IntConsumer loseCallback) {
         setBorder(BorderFactory.createLineBorder(Color.BLACK));
 
@@ -102,23 +106,24 @@ public class GamePanel extends JPanel {
         MouseAdapter mouseHandler = new MouseAdapter() {
             @Override 
             public void mousePressed(MouseEvent m) {
-                Point2D point = m.getPoint();
+                Point2D pixelPoint = m.getPoint();
+                Point2D mapPoint = toMapPoint(pixelPoint);
                 pressedRoute = null;
 
                 if (selectedRoute != null) {
                     for (Airport stop : selectedRoute) {
-                        if (stop.inRemove(point)) {
+                        if (stop.inRemove(mapPoint)) {
                             pressedRemove = stop;
-                            clickStart = point;
+                            clickStart = pixelPoint;
                             return;
                         }
                     }
 
                     for (Route.Endpoint endpoint : Route.Endpoint.values()) {
-                        if (selectedRoute.getExtension(endpoint).contains(point)) {
+                        if (selectedRoute.getExtension(endpoint).contains(mapPoint)) {
                             draggedEndpoint = endpoint;
                             pressedAirport = endpoint == START ? selectedRoute.getFirst() : selectedRoute.getLast();
-                            clickEnd = point;
+                            clickEnd = mapPoint;
                             repaint();
                             return;
                         }
@@ -127,9 +132,9 @@ public class GamePanel extends JPanel {
 
                 // for making new route
                 for (Airport airport : airports) {
-                    if (airport.contains(point)) {
+                    if (airport.contains(mapPoint)) {
                         pressedAirport = airport;
-                        clickEnd = point;
+                        clickEnd = mapPoint;
                         return;
                     }
                 }
@@ -137,9 +142,9 @@ public class GamePanel extends JPanel {
                 // for extending current route
 
                 // for selecting route
-                clickStart = point;
+                clickStart = pixelPoint;
                 for (Route route : routes) {
-                    if (route.contains(point)) {
+                    if (route.contains(mapPoint)) {
                         pressedRoute = route;
                         return;
                     }
@@ -148,11 +153,12 @@ public class GamePanel extends JPanel {
 
             @Override
             public void mouseDragged(MouseEvent m) {
-                Point2D point = m.getPoint();
+                Point2D pixelPoint = m.getPoint();
+                Point2D mapPoint = toMapPoint(pixelPoint);
                 if (pressedAirport != null) {
-                    clickEnd.setLocation(point);
+                    clickEnd.setLocation(mapPoint);
                     repaint();
-                } else if (clickStart != null && clickStart.distance(point) > CLICK_TOLERANCE) {
+                } else if (clickStart != null && clickStart.distance(pixelPoint) > CLICK_TOLERANCE_PX) {
                     pressedRoute = null;
                     clickStart = null;
                 }
@@ -160,12 +166,13 @@ public class GamePanel extends JPanel {
 
             @Override 
             public void mouseReleased(MouseEvent m) {
-                Point2D point = m.getPoint();
+                Point2D pixelPoint = m.getPoint();
+                Point2D mapPoint = toMapPoint(pixelPoint);
 
                 if (pressedRemove != null) {
                     if (clickStart != null
-                        && clickStart.distance(point) <= CLICK_TOLERANCE
-                        && pressedRemove.inRemove(point)
+                        && clickStart.distance(pixelPoint) <= CLICK_TOLERANCE_PX
+                        && pressedRemove.inRemove(mapPoint)
                     ) {
                         if (selectedRoute.numStops() <= 2) {
                             deleteRoute(selectedRoute);
@@ -182,7 +189,7 @@ public class GamePanel extends JPanel {
 
                 if (pressedAirport != null) {
                     for (Airport airport : airports) {
-                        if (airport.contains(point)) {
+                        if (airport.contains(mapPoint)) {
                             Route newRoute = applyRouteDrop(airport);
                             if (newRoute != null) {
                                 selectedRoute = newRoute;
@@ -191,7 +198,7 @@ public class GamePanel extends JPanel {
                         }
                     }
                     pressedAirport = null;
-                } else if (clickStart != null && clickStart.distance(point) <= CLICK_TOLERANCE) {
+                } else if (clickStart != null && clickStart.distance(pixelPoint) <= CLICK_TOLERANCE_PX) {
                     selectedRoute = (selectedRoute != pressedRoute) ? pressedRoute : null;
                 }
                 pressedRoute = null;
@@ -220,17 +227,14 @@ public class GamePanel extends JPanel {
         playing = false;
     }
 
-    public void startNewGame() {
+    public void startNewGame(MapDefinition map) {
         airports.clear();
-        airports.addAll(List.of(
-            new Airport(240, 220),
-            new Airport(700, 260),
-            new Airport(450, 500)
-        ));
         airplanes.clear();
         routes.clear();
         retiringRoutes.clear();
         graph.clear();
+        pending.clear();
+
         draggedEndpoint = null;
         pressedAirport = null;
         pressedRoute = null;
@@ -238,12 +242,31 @@ public class GamePanel extends JPanel {
         clickEnd = null;
         selectedRoute = null;
         pressedRemove = null;
+
         completedJourneys = 0;
         passengersDeliveredLabel.setText("Passengers delivered: 0");
         spawnTimer = 0;
-        lastNanoTime = System.nanoTime();
+        gameElapsed = 0;
+
+        pending.addAll(map.airports());
+        openDueAirports();
+
         setFreePlanes(2);
         playing = true;
+        lastNanoTime = System.nanoTime();
+    }
+
+    private void openDueAirports() {
+        while (!pending.isEmpty() && pending.peekFirst().opensAtSeconds() <= gameElapsed) {
+            openAirport(pending.removeFirst());
+        }
+    }
+
+    private void openAirport(AirportSpec spec) {
+        double x = spec.normX() * DEFAULT_WIDTH;
+        double y = spec.normY() * DEFAULT_HEIGHT;
+
+        airports.add(new Airport(x, y));
     }
 
     // was used in earlier testing before routes and airplanes could be added
@@ -300,6 +323,8 @@ public class GamePanel extends JPanel {
             lastNanoTime = now;
 
             spawnTimer += elapsed;
+            gameElapsed += elapsed;
+            openDueAirports();
             while (spawnTimer >= SPAWN_INTERVAL) {
                 spawnTimer -= SPAWN_INTERVAL;
                 int numSpawned = random.nextInt(MAX_SPAWN);
@@ -387,12 +412,21 @@ public class GamePanel extends JPanel {
     // doesn't actually unassign, just marks for tick to remove it at next landing
     private void requestRecall(Route route, boolean recallAll) {
         if (route == null) return;
-        for (Airplane airplane : airplanes) {
-            if (airplane.onRoute(route) && !airplane.recalled()) {
-                airplane.markForRemoval();
-                if (!recallAll) break;
-            }
-        }
+
+        // genuine black magic
+        airplanes.stream()
+            .filter(airplane -> airplane.onRoute(route) && !airplane.recalled())
+            .limit(recallAll ? airplanes.size() : 1)
+            .forEach(Airplane::markForRemoval);
+
+        // for my own future reference here is the old code
+        //
+        // for (Airplane airplane : airplanes) {
+        //     if (airplane.onRoute(route) && !airplane.recalled()) {
+        //         airplane.markForRemoval();
+        //         if (!recallAll) break;
+        //     }
+        // }
     }
 
     public void requestRecallFromSelected() {
@@ -411,6 +445,13 @@ public class GamePanel extends JPanel {
         super.paintComponent(g);
 
         Graphics2D g2d = (Graphics2D) g.create();
+        double scale = mapRatio();
+
+        Point2D offset = calcOffset(scale);
+
+        g2d.translate(offset.getX(), offset.getY());
+        g2d.scale(scale, scale);
+
         try {
 
             g2d.setRenderingHint(
@@ -476,9 +517,18 @@ public class GamePanel extends JPanel {
         }
     }
 
+    private Point2D calcOffset(double scale) {
+        double drawWidth = DEFAULT_WIDTH * scale;
+        double drawHeight = DEFAULT_HEIGHT * scale;
+        double offsetX = (getWidth() - drawWidth) / 2.0;
+        double offsetY = (getHeight() - drawHeight) / 2.0;
+
+        return new Point2D.Double(offsetX, offsetY);
+    }
+
     @Override
     public Dimension getPreferredSize() {
-        return new Dimension(COURT_WIDTH, COURT_HEIGHT);
+        return new Dimension(DEFAULT_WIDTH, DEFAULT_HEIGHT);
     }
 
     public int getFreePlanes() {
@@ -533,9 +583,8 @@ public class GamePanel extends JPanel {
             }
         }
 
-        for (Airport airport : airports) {
-            refreshWaitingItineraries(airport);
-        }
+        // turned this into a stream for fun
+        airports.forEach(airport -> refreshWaitingItineraries(airport));
     }
 
     private void refreshWaitingItineraries(Airport airport) {
@@ -615,5 +664,21 @@ public class GamePanel extends JPanel {
         Passenger newPassenger = new Passenger(destination);
         planTrip(newPassenger, origin);
         origin.enqueuePassenger(newPassenger);
+    }
+
+    private double mapRatio() {
+        return Math.min(
+            getWidth() / (double) DEFAULT_WIDTH, 
+            getHeight() / (double) DEFAULT_HEIGHT
+        );
+    }
+
+    private Point2D toMapPoint(Point2D p) {
+        double scale = mapRatio();
+        Point2D offset = calcOffset(scale);
+        return new Point2D.Double(
+            (p.getX() - offset.getX()) / scale,
+            (p.getY() - offset.getY()) / scale
+        );
     }
 }
