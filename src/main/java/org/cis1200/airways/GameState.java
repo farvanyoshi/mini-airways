@@ -1,0 +1,353 @@
+package org.cis1200.airways;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.Random;
+import java.util.Set;
+
+import static org.cis1200.airways.Route.Endpoint.START;
+
+final class GameState {
+    static final int MAP_WIDTH = 1600;
+    static final int MAP_HEIGHT = 900;
+
+    private static final double SPAWN_INTERVAL = 3;
+    private static final int MIN_SPAWN = 2;
+    private static final int MAX_SPAWN = 6;
+    private static final int STARTING_PLANES = 2;
+
+    private final List<Airport> airports = new ArrayList<>();
+    private final List<Airplane> airplanes = new ArrayList<>();
+    private final List<Route> routes = new ArrayList<>();
+    private final List<Route> retiringRoutes = new ArrayList<>();
+    private final ArrayDeque<AirportSpec> pending = new ArrayDeque<>();
+    private final Map<Airport, Set<Airport>> graph = new HashMap<>();
+    private final Random random = new Random();
+
+    private record ItineraryKey(Airport origin, Airport destination) {}
+    private final Map<ItineraryKey, List<Airport>> itineraryCache = new HashMap<>();
+
+    private int freePlanes;
+    private int completedJourneys;
+    private double spawnTimer;
+    private double gameElapsed;
+    private boolean gameOver;
+
+    void startNewGame(MapDefinition map) {
+        reset();
+        pending.addAll(map.airports());
+        openDueAirports();
+    }
+
+    private void reset() {
+        airports.clear();
+        airplanes.clear();
+        routes.clear();
+        retiringRoutes.clear();
+        graph.clear();
+        pending.clear();
+        itineraryCache.clear();
+
+        freePlanes = STARTING_PLANES;
+        completedJourneys = 0;
+        spawnTimer = 0;
+        gameElapsed = 0;
+        gameOver = false;
+    }
+
+    List<Airport> airports() {
+        return Collections.unmodifiableList(airports);
+    }
+
+    List<Airplane> airplanes() {
+        return Collections.unmodifiableList(airplanes);
+    }
+
+    List<Route> routes() {
+        return Collections.unmodifiableList(routes);
+    }
+
+    List<Route> retiringRoutes() {
+        return Collections.unmodifiableList(retiringRoutes);
+    }
+
+    int getFreePlanes() {
+        return freePlanes;
+    }
+
+    int getCompletedJourneys() {
+        return completedJourneys;
+    }
+
+    boolean isGameOver() {
+        return gameOver;
+    }
+
+    private void openDueAirports() {
+        while (!pending.isEmpty() && pending.peekFirst().opensAtSeconds() <= gameElapsed) {
+            openAirport(pending.removeFirst());
+        }
+    }
+
+    private void openAirport(AirportSpec spec) {
+        double x = spec.normX() * MAP_WIDTH;
+        double y = spec.normY() * MAP_HEIGHT;
+
+        airports.add(new Airport(x, y));
+    }
+
+    void advance(double elapsed) {
+        if (gameOver) return;
+
+        spawnTimer += elapsed;
+        gameElapsed += elapsed;
+        openDueAirports();
+        while (spawnTimer >= SPAWN_INTERVAL) {
+            spawnTimer -= SPAWN_INTERVAL;
+            int numSpawned = random.nextInt(MIN_SPAWN, MAX_SPAWN + 1);
+            for (int i = 0; i < numSpawned; i++) {
+                spawnPassenger();
+            }
+        }
+
+        // using explicit iterator bc for-each would throw ConcurrentModificationException
+        // and regular for loop would have to account for changing final index
+        Iterator<Airplane> airplanesIterator = airplanes.iterator();
+        while (airplanesIterator.hasNext()) {
+            Airplane airplane = airplanesIterator.next();
+            if (airplane.canReturnToFleet()) {
+                airplanesIterator.remove();
+                freePlanes++;
+                buildAirportGraph();
+            } else {
+                boolean wasGrounded = airplane.grounded();
+                completedJourneys += airplane.advance(elapsed);
+                if (!wasGrounded && airplane.grounded()) {
+                    refreshWaitingItineraries(airplane.getLastAirport());
+                }
+            }
+        }
+
+        // we pray to code actions to teach us tricks like this
+        retiringRoutes.removeIf(route ->
+            airplanes.stream().noneMatch(airplane ->
+                airplane.onRoute(route) && !airplane.grounded()
+            )
+        );
+
+        gameOver = airports.stream().anyMatch(Airport::overflowed);
+    }
+
+    void addRoute(Route route) {
+        routes.add(route);
+        assignPlane(route);
+    }
+
+    void extendRoute(Route route, Route.Endpoint endpoint, Airport airport) {
+        Airport opposite = endpoint == START ? route.getLast() : route.getFirst();
+        if (airport.equals(opposite)) {
+            if (route.closeLoop()) buildAirportGraph();
+        } else if (!route.contains(airport)) {
+            if (endpoint == START) {
+                route.addFirst(airport);
+            } else {
+                route.addLast(airport);
+            }
+            buildAirportGraph();
+        }
+    }
+
+    // Removing a stop from a two-stop route retires the route.
+    boolean removeStop(Route route, Airport airport) {
+        boolean routeRemoved = route.numStops() <= 2;
+        if (routeRemoved) {
+            retiringRoutes.add(route);
+            routes.remove(route);
+            requestRecall(route, true);
+        } else {
+            route.remove(airport);
+        }
+        buildAirportGraph();
+        return routeRemoved;
+    }
+
+    void assignPlane(Route route) {
+        if (route == null || freePlanes <= 0) return;
+        airplanes.add(new Airplane(route));
+        freePlanes--;
+        buildAirportGraph();
+    }
+
+    void requestRecall(Route route) {
+        requestRecall(route, false);
+    }
+
+    // doesn't actually unassign, just marks for advance to remove it at next landing
+    private void requestRecall(Route route, boolean recallAll) {
+        if (route == null) return;
+
+        // genuine black magic
+        airplanes.stream()
+            .filter(airplane -> airplane.onRoute(route) && !airplane.recalled())
+            .limit(recallAll ? airplanes.size() : 1)
+            .forEach(Airplane::markForRemoval);
+
+        // for my own future reference here is the old code
+        //
+        // for (Airplane airplane : airplanes) {
+        //     if (airplane.onRoute(route) && !airplane.recalled()) {
+        //         airplane.markForRemoval();
+        //         if (!recallAll) break;
+        //     }
+        // }
+        //
+        // hard to believe they do the same thing
+    }
+
+    private void buildAirportGraph() {
+        graph.clear();
+
+        // ew nasty double for loop
+        // oh no O(n^2) time complexity
+        // ig i don't allocate enough objects for that to matter tho
+        for (Route route : routes) {
+            // to check which direction the connections need to be build on the loop
+            boolean loop = route.isLoop();
+            boolean forward = false;
+            boolean backward = false;
+
+            for (Airplane airplane : airplanes) {
+                if (!airplane.onRoute(route)) continue;
+
+                if (!loop) {
+                    forward = true;
+                    backward = true;
+                    break;
+                }
+
+                if (airplane.getDirection() > 0) {
+                    forward = true;
+                } else {
+                    backward = true;
+                }
+
+            }
+
+            if (!forward && !backward) continue;
+
+            int stopCount = route.numStops();
+            for (int i = 0; i < route.numLegs(); i++) {
+                Airport first = route.get(i);
+                Airport second = route.get((i + 1) % stopCount);
+
+                if (forward) addConnection(first, second);
+                if (backward) addConnection(second, first);
+            }
+        }
+
+        itineraryCache.clear();
+
+        // turned this into a stream for fun
+        airports.forEach(airport -> refreshWaitingItineraries(airport));
+    }
+
+    private void refreshWaitingItineraries(Airport airport) {
+        for (Passenger passenger : airport.waitingPassengers()) {
+            List<Airport> remaining = passenger.remainingStops();
+            if (remaining.isEmpty()) {
+                planTrip(passenger, airport);
+                continue;
+            }
+            Airport from = airport;
+            for (Airport to : remaining) {
+                if (!graph.getOrDefault(from, Set.of()).contains(to)) {
+                    planTrip(passenger, airport);
+                    break;
+                }
+                from = to;
+            }
+        }
+    }
+
+    List<Airport> findItinerary(Airport origin, Airport destination) {
+        // i can't believe some of these methods you find
+        // they genuinely have methods for everything
+        return itineraryCache.computeIfAbsent(
+            new ItineraryKey(origin, destination),
+            key -> List.copyOf(searchItinerary(key.origin(), key.destination()))
+        );
+    }
+
+    private List<Airport> searchItinerary(Airport start, Airport destination) {
+        Queue<Airport> searchEdge = new ArrayDeque<>();
+        Map<Airport, Airport> visitedPaths = new HashMap<>();
+
+        searchEdge.add(start);
+        visitedPaths.put(start, start);
+
+        while (!searchEdge.isEmpty()) {
+            Airport current = searchEdge.poll();
+
+            if (current == destination) {
+                List<Airport> itinerary = new ArrayList<>();
+                // backtrack through previous to find path back
+                for (Airport stop = destination; stop != start; stop = visitedPaths.get(stop)) {
+                    itinerary.addFirst(stop);
+                }
+                return itinerary;
+            }
+
+            // getOrDefault allows for easier handling of failure case i think
+            for (Airport neighbor : graph.getOrDefault(current, Set.of())) {
+                if (!visitedPaths.containsKey(neighbor)) {
+                    visitedPaths.put(neighbor, current);
+                    searchEdge.add(neighbor);
+                }
+            }
+        }
+
+        return List.of();
+    }
+
+    private void planTrip(Passenger passenger, Airport fromAirport) {
+        passenger.setItinerary(findItinerary(fromAirport, passenger.getDestination()));
+    }
+
+    private void addConnection(Airport start, Airport end) {
+        if (!graph.containsKey(start)) {
+            graph.put(start, new HashSet<Airport>(Set.of(end)));
+        } else {
+            graph.get(start).add(end);
+        }
+    }
+
+    private void spawnPassenger() {
+        int airportCount = airports.size();
+        if (airportCount < 2) return;
+
+        int originIndex = random.nextInt(airportCount);
+        int destinationIndex = random.nextInt(airportCount - 1);
+
+        // to ensure origin and dest don't overlap
+        if (destinationIndex >= originIndex) destinationIndex++;
+
+        Airport origin = airports.get(originIndex);
+        Airport destination = airports.get(destinationIndex);
+
+        addPassenger(origin, destination);
+    }
+
+    Passenger addPassenger(Airport origin, Airport destination) {
+        Passenger passenger = new Passenger(destination);
+        planTrip(passenger, origin);
+        origin.enqueuePassenger(passenger);
+        return passenger;
+    }
+}
