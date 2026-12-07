@@ -214,4 +214,8 @@ public final class Airport implements Drawable {
         }
         return departingPassengers;
     }
+
+    public boolean overflowed() {
+        return passengers.size() > capacity;
+    }
 }

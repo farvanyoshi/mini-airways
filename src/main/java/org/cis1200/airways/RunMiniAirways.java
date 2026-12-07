@@ -1,6 +1,11 @@
 package org.cis1200.airways;
 
 import java.awt.*;
+import java.awt.event.WindowEvent;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.file.NoSuchFileException;
+
 import javax.swing.*;
 
 /**
@@ -22,26 +27,78 @@ public class RunMiniAirways implements Runnable {
 
         JLabel freePlanes = new JLabel();
         JLabel delivered = new JLabel("Passengers delivered: 0");
+
+        final JPanel chooseMap = new JPanel();
+        final JButton defaultMap = new JButton("Default Map");
+        final JButton customMap = new JButton("customMap");
+
+        final JPanel loss = new JPanel();
+        final JLabel finalScore = new JLabel();
+        final JButton playAgain = new JButton("Play Again");
+        final JButton returnHome = new JButton("Home");
+        returnHome.addActionListener(event -> screens.show(cards, "home"));
+
+        loss.add(finalScore);
+        loss.add(playAgain);
+        loss.add(returnHome);
         
         // main playing area
-        final GamePanel gamePanel = new GamePanel(status, freePlanes, delivered);
+        final GamePanel gamePanel = new GamePanel(
+            status, freePlanes, delivered,
+            score -> {
+                finalScore.setText("Final score: " + score);
+                screens.show(cards, "gameOver");
+            }
+        );
         frame.add(gamePanel, BorderLayout.CENTER);
+
+        defaultMap.addActionListener(event -> {
+            MapDefinition gameMap = loadDefaultMap();
+            screens.show(cards, "game");
+            gamePanel.startNewGame(gameMap);
+        });
+
+        customMap.addActionListener(event -> {
+            try {
+                MapDefinition gameMap = loadCustomMap();
+            } catch (NoSuchFileException e) {
+                // tell the user that no file was chosen in a pop up
+                return;
+            }
+            screens.show(cards, "game");
+            gamePanel.startNewGame(gameMap);
+        });
+
+        chooseMap.add(defaultMap);
+        chooseMap.add(customMap);
+
+        playAgain.addActionListener(event -> {
+            screens.show(cards, "chooseMap");
+        });
 
         // TODO: make look nice
         // TODO: edit Swing "Look & Feel"
-        JButton play = new JButton("Play Demo");
-        play.addActionListener(event -> {
-            screens.show(cards, "game");
-            gamePanel.startNewGame();
-        });
+        JButton play = new JButton("New Game");
+        play.addActionListener(event -> screens.show(cards, "chooseMap"));
 
         home.add(play);
+        JButton exit = new JButton("Exit");
+        exit.addActionListener(event ->
+            frame.dispatchEvent(new WindowEvent(frame, WindowEvent.WINDOW_CLOSING))
+        );
+        home.add(exit);
         
         JPanel gameInfo = new JPanel();
 
         gameInfo.add(delivered);
 
         JPanel backArrow = new JPanel();
+        JButton back = new JButton("←");
+        back.addActionListener(event -> {
+            gamePanel.stopGame();
+            screens.show(cards, "home");
+        });
+        backArrow.add(back);
 
         JPanel fleet = new JPanel();
 
@@ -86,7 +143,9 @@ public class RunMiniAirways implements Runnable {
         layers.add(fleet, JLayeredPane.PALETTE_LAYER);
 
         cards.add(home, "home");
+        cards.add(chooseMap, "chooseMap");
         cards.add(layers, "game");
+        cards.add(loss, "gameOver");
         frame.add(cards, BorderLayout.CENTER);
 
         // put the frame on the screen
@@ -94,5 +153,13 @@ public class RunMiniAirways implements Runnable {
         frame.setExtendedState(frame.getExtendedState() | JFrame.MAXIMIZED_BOTH);
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.setVisible(true);
+    }
+
+    private MapDefinition loadMap(InputStream input) {
+        InputStreamReader mapReader = new InputStreamReader(input);
+        // need parser dependency cuz i aint parsing json by hand
+
+        // who is JSON
+        gson.fromJson(mapReader, MapDefinition.class)
     }
 }

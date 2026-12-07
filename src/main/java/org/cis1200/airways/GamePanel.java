@@ -12,6 +12,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntConsumer;
 import java.util.Queue;
 import java.util.Random;
 
@@ -81,11 +82,15 @@ public class GamePanel extends JPanel {
 
     private List<Route> retiringRoutes = new ArrayList<>();
 
-    public GamePanel(JLabel status, JLabel freePlanesLabel, JLabel passengersDeliveredLabel) {
+    private IntConsumer onGameOver;
+
+    public GamePanel(JLabel status, JLabel freePlanesLabel, JLabel passengersDeliveredLabel, IntConsumer loseCallback) {
         setBorder(BorderFactory.createLineBorder(Color.BLACK));
 
         this.freePlanesLabel = freePlanesLabel;
         this.passengersDeliveredLabel = passengersDeliveredLabel;
+
+        onGameOver = loseCallback;
 
         Timer timer = new Timer(INTERVAL, e -> tick());
         timer.start();
@@ -211,6 +216,10 @@ public class GamePanel extends JPanel {
         buildAirportGraph();
     }
 
+    void stopGame() {
+        playing = false;
+    }
+
     public void startNewGame() {
         airports.clear();
         airports.addAll(List.of(
@@ -218,11 +227,26 @@ public class GamePanel extends JPanel {
             new Airport(700, 260),
             new Airport(450, 500)
         ));
-        playing = true;
-        setFreePlanes(2);
+        airplanes.clear();
+        routes.clear();
+        retiringRoutes.clear();
+        graph.clear();
+        draggedEndpoint = null;
+        pressedAirport = null;
+        pressedRoute = null;
+        clickStart = null;
+        clickEnd = null;
+        selectedRoute = null;
+        pressedRemove = null;
+        completedJourneys = 0;
+        passengersDeliveredLabel.setText("Passengers delivered: 0");
         spawnTimer = 0;
+        lastNanoTime = System.nanoTime();
+        setFreePlanes(2);
+        playing = true;
     }
 
+    // was used in earlier testing before routes and airplanes could be added
     public void setupDemoGame() {
         setFreePlanes(2);
 
@@ -310,6 +334,14 @@ public class GamePanel extends JPanel {
                     airplane.onRoute(route) && !airplane.grounded()
                 )
             );
+
+            // first time making a stream entirely on my own (not even google), plz work
+            if (airports.stream().anyMatch(airport -> airport.overflowed())) {
+                playing = false;
+
+                // callback to RunMiniAirways to do all the "ya lose" stuff
+                onGameOver.accept(completedJourneys);
+            }
             
             repaint();
         }
@@ -564,12 +596,6 @@ public class GamePanel extends JPanel {
             graph.put(start, new HashSet<Airport>(Set.of(end)));
         } else {
             graph.get(start).add(end);
-        }
-
-        if (!graph.containsKey(end)) {
-            graph.put(end, new HashSet<Airport>(Set.of(start)));
-        } else {
-            graph.get(end).add(start);
         }
     }
 
