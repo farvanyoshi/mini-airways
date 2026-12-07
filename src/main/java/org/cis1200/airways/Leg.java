@@ -4,6 +4,9 @@ import java.awt.*;
 import java.awt.geom.*;
 
 class Leg implements Drawable {
+    static final float WIDTH = 8f;
+    private static final double HIT_RADIUS = 6;
+
     public final Point2D start;
     public final Point2D end;
     public final double length;
@@ -15,7 +18,7 @@ class Leg implements Drawable {
         this.end = end;
         this.length = this.start.distance(this.end);
         this.line = new Line2D.Double(this.start, this.end);
-        this.area = new BasicStroke(12f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND).createStrokedShape(line);
+        this.area = new BasicStroke(WIDTH, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND).createStrokedShape(line);
     }
 
     public Point2D getPosition(double distance) {
@@ -32,7 +35,7 @@ class Leg implements Drawable {
     }
 
     public boolean contains(Point2D point) {
-        return area.contains(point);
+        return line.ptSegDistSq(point) <= HIT_RADIUS * HIT_RADIUS;
     }
 
     public void draw(Graphics2D g) {
@@ -42,7 +45,7 @@ class Leg implements Drawable {
     public void outline(Graphics2D g) {
         Stroke oldStroke = g.getStroke();
         try {
-            g.setStroke(new BasicStroke(4f));
+            g.setStroke(new BasicStroke(3f));
             g.draw(area);
         } finally {
             g.setStroke(oldStroke);

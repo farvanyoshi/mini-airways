@@ -18,8 +18,9 @@ public class Airplane implements Drawable {
     // all the defaults
     private static final double DEFAULT_SPEED = 200;
 
-    private static final double LENGTH = 20;
+    private static final double HALF_SIZE = 14;
     private static final double WAIT_DURATION = 1.0;
+    static final int CAPACITY = 12;
     
     private final Route route;
     private final double speed;
@@ -36,8 +37,6 @@ public class Airplane implements Drawable {
     private boolean recallRequested;
 
     private List<Passenger> passengers;
-
-    private final int capacity = 120;
 
     public Airplane(Route route, Airport start, double speed) {
         this.route = route;
@@ -107,8 +106,7 @@ public class Airplane implements Drawable {
     }
 
     private void loadPassengers(Airport destination) {
-        // prepareDeparture will return a list of up to `capacity` passengers
-        passengers.addAll(lastAirport.prepareDeparture(capacity - passengers.size(), destination));
+        passengers.addAll(lastAirport.prepareDeparture(CAPACITY - passengers.size(), destination));
     }
 
     private int unloadPassengers() {
@@ -143,8 +141,8 @@ public class Airplane implements Drawable {
         if (grounded()) return;
         Point2D midpoint = currentLeg == null ? lastAirport.center() : currentLeg.getPosition(distanceOnLeg);
         Rectangle2D rect = new Rectangle2D.Double(
-            midpoint.getX() - LENGTH, midpoint.getY() - LENGTH,
-            2 * LENGTH, 2 * LENGTH
+            midpoint.getX() - HALF_SIZE, midpoint.getY() - HALF_SIZE,
+            2 * HALF_SIZE, 2 * HALF_SIZE
         );
 
         // This is to draw a darker circle with a light fill color,
@@ -157,7 +155,7 @@ public class Airplane implements Drawable {
             g.fill(rect);
 
             g.setColor(Color.BLACK);
-            g.setStroke(new BasicStroke(3f));
+            g.setStroke(new BasicStroke(2f));
             g.draw(rect);
         } finally {
             g.setStroke(oldStroke);

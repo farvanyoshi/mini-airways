@@ -2,10 +2,15 @@ package org.cis1200.airways;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.geom.Point2D;
+import java.awt.image.BufferedImage;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -106,5 +111,95 @@ public class AirwaysTest {
         assertEquals(-1, route.getDeparture(b, 1).direction());
         assertEquals(b, route.getDeparture(a, -1).destination());
         assertEquals(1, route.getDeparture(a, -1).direction());
+    }
+
+    @Test
+    public void testAddingAndRemovingStopsRebuildsTheLegs() {
+        Airport a = new Airport(0, 0);
+        Airport b = new Airport(100, 100);
+        Airport c = new Airport(200, 0);
+        Airport d = new Airport(300, 0);
+        Route route = new Route(List.of(b, c));
+
+        route.addFirst(a);
+        route.addLast(d);
+        assertEquals(3, route.numLegs());
+        assertTrue(route.contains(new Point2D.Double(50, 50)));
+        assertSame(b, route.getDeparture(a, 1).destination());
+
+        route.remove(b);
+        assertEquals(2, route.numLegs());
+        assertFalse(route.contains(new Point2D.Double(50, 50)));
+        assertTrue(route.contains(new Point2D.Double(50, 0)));
+        assertSame(c, route.getDeparture(a, 1).destination());
+        assertThrows(IllegalArgumentException.class, () -> route.addLast(a));
+    }
+
+    @Test
+    public void testPlaneLeavesExtraPassengersBehind() {
+        Airport a = new Airport(0, 0);
+        Airport b = new Airport(100, 0);
+        Passenger extraPassenger = new Passenger(b);
+        extraPassenger.setItinerary(List.of(b));
+        for (int i = 0; i < Airplane.CAPACITY; i++) {
+            Passenger passenger = new Passenger(b);
+            passenger.setItinerary(List.of(b));
+            a.enqueuePassenger(passenger);
+        }
+        a.enqueuePassenger(extraPassenger);
+
+        Airplane plane = new Airplane(new Route(List.of(a, b)), 100);
+        plane.advance(0);
+
+        assertEquals(List.of(extraPassenger), a.waitingPassengers());
+        assertEquals(Airplane.CAPACITY, plane.advance(1));
+    }
+
+    @Test
+    public void testPlaneFinishesItsLegAfterDestinationIsRemoved() {
+        Airport a = new Airport(0, 0);
+        Airport b = new Airport(100, 0);
+        Airport c = new Airport(200, 0);
+        Route route = new Route(List.of(a, b, c));
+        Airplane plane = new Airplane(route, 100);
+        plane.advance(0);
+        plane.advance(0.5);
+
+        route.remove(b);
+        assertFalse(plane.canReturnToFleet());
+        assertFalse(plane.grounded());
+        plane.advance(0.5);
+
+        assertTrue(plane.grounded());
+        assertSame(b, plane.getLastAirport());
+        assertTrue(plane.canReturnToFleet());
+    }
+
+    @Test
+    public void testPassengerOnlyAdvancesAtTheExpectedStop() {
+        Airport b = new Airport(100, 0);
+        Airport c = new Airport(200, 0);
+        Passenger passenger = new Passenger(c);
+        passenger.setItinerary(List.of(b, c));
+
+        passenger.recordArrival(c);
+        assertEquals(List.of(b, c), passenger.remainingStops());
+        passenger.recordArrival(b);
+        assertEquals(List.of(c), passenger.remainingStops());
+        passenger.setItinerary(List.of());
+        assertNull(passenger.nextStop());
+    }
+
+    @Test
+    public void testAirportOverflowsOnlyAfterPassingItsCapacity() {
+        Airport a = new Airport(0, 0);
+        Airport b = new Airport(100, 0);
+        for (int i = 0; i < Airport.CAPACITY; i++) {
+            a.enqueuePassenger(new Passenger(b));
+        }
+        assertFalse(a.overflowed());
+
+        a.enqueuePassenger(new Passenger(b));
+        assertTrue(a.overflowed());
     }
 }

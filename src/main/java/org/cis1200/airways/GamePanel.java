@@ -39,6 +39,12 @@ public class GamePanel extends JPanel {
         Color.ORANGE
     );
 
+    // was noticing that old way of calculating bfs for every passenger was causing some slowdown,
+    // so this is bfs cache
+    // the code lazily evaluates itineraries and caches whatever it finds
+    private record ItineraryKey(Airport origin, Airport destination) {}
+    private final Map<ItineraryKey, List<Airport>> itineraryCache = new HashMap<>();
+
     private static int currentColor = 0;
 
     private Airport pressedAirport;
@@ -62,10 +68,12 @@ public class GamePanel extends JPanel {
 
     private static final double NS_PER_S = 1e9;
 
-    private static final double SPAWN_INTERVAL = 4;
+    private static final double SPAWN_INTERVAL = 3;
 
-    private static final int MAX_SPAWN = 80;
+    private static final int MIN_SPAWN = 2;
+    private static final int MAX_SPAWN = 6;
 
+    private final Timer timer;
     private long lastNanoTime;
 
     private int freePlanes;
@@ -96,8 +104,7 @@ public class GamePanel extends JPanel {
 
         onGameOver = loseCallback;
 
-        Timer timer = new Timer(INTERVAL, e -> tick());
-        timer.start();
+        timer = new Timer(INTERVAL, e -> tick());
 
         setFocusable(true);
 
@@ -131,12 +138,11 @@ public class GamePanel extends JPanel {
                 }
 
                 // for making new route
-                for (Airport airport : airports) {
-                    if (airport.contains(mapPoint)) {
-                        pressedAirport = airport;
-                        clickEnd = mapPoint;
-                        return;
-                    }
+                Airport airport = airportAt(mapPoint);
+                if (airport != null) {
+                    pressedAirport = airport;
+                    clickEnd = mapPoint;
+                    return;
                 }
 
                 // for extending current route
@@ -188,13 +194,11 @@ public class GamePanel extends JPanel {
                 }
 
                 if (pressedAirport != null) {
-                    for (Airport airport : airports) {
-                        if (airport.contains(mapPoint)) {
-                            Route newRoute = applyRouteDrop(airport);
-                            if (newRoute != null) {
-                                selectedRoute = newRoute;
-                            }
-                            break;
+                    Airport airport = airportAt(mapPoint);
+                    if (airport != null) {
+                        Route newRoute = applyRouteDrop(airport);
+                        if (newRoute != null) {
+                            selectedRoute = newRoute;
                         }
                     }
                     pressedAirport = null;
@@ -225,6 +229,13 @@ public class GamePanel extends JPanel {
 
     void stopGame() {
         playing = false;
+        timer.stop();
+    }
+
+    private void startClock() {
+        playing = true;
+        lastNanoTime = System.nanoTime();
+        timer.start();
     }
 
     public void startNewGame(MapDefinition map) {
@@ -234,6 +245,7 @@ public class GamePanel extends JPanel {
         retiringRoutes.clear();
         graph.clear();
         pending.clear();
+        itineraryCache.clear();
 
         draggedEndpoint = null;
         pressedAirport = null;
@@ -252,8 +264,7 @@ public class GamePanel extends JPanel {
         openDueAirports();
 
         setFreePlanes(2);
-        playing = true;
-        lastNanoTime = System.nanoTime();
+        startClock();
     }
 
     private void openDueAirports() {
@@ -267,6 +278,13 @@ public class GamePanel extends JPanel {
         double y = spec.normY() * DEFAULT_HEIGHT;
 
         airports.add(new Airport(x, y));
+    }
+
+    Airport airportAt(Point2D point) {
+        for (Airport airport : airports) {
+            if (airport.contains(point)) return airport;
+        }
+        return null;
     }
 
     // was used in earlier testing before routes and airplanes could be added
@@ -310,66 +328,68 @@ public class GamePanel extends JPanel {
         airport[0].enqueuePassenger(testPassenger);
 
 
-        playing = true;
+        startClock();
         status.setText("Running...");
 
         requestFocusInWindow();
     }
 
     private void tick() {
-        if (playing) {
-            long now = System.nanoTime();
-            double elapsed = (now - lastNanoTime) / NS_PER_S;
-            lastNanoTime = now;
+        long now = System.nanoTime();
+        double elapsed = (now - lastNanoTime) / NS_PER_S;
+        lastNanoTime = now;
+        advanceGame(elapsed);
+    }
 
-            spawnTimer += elapsed;
-            gameElapsed += elapsed;
-            openDueAirports();
-            while (spawnTimer >= SPAWN_INTERVAL) {
-                spawnTimer -= SPAWN_INTERVAL;
-                int numSpawned = random.nextInt(MAX_SPAWN);
-                for (int i = 0; i < numSpawned; i++) {
-                    spawnPassenger();
-                }
+    void advanceGame(double elapsed) {
+        if (!playing) return;
+
+        spawnTimer += elapsed;
+        gameElapsed += elapsed;
+        openDueAirports();
+        while (spawnTimer >= SPAWN_INTERVAL) {
+            spawnTimer -= SPAWN_INTERVAL;
+            int numSpawned = random.nextInt(MIN_SPAWN, MAX_SPAWN + 1);
+            for (int i = 0; i < numSpawned; i++) {
+                spawnPassenger();
             }
-
-            // using explicit iterator bc for-each would throw ConcurrentModificationException
-            // and regular for loop would have to account for changing final index
-            Iterator<Airplane> airplanesIterator = airplanes.iterator();
-            while (airplanesIterator.hasNext()) {
-                Airplane airplane = airplanesIterator.next();
-                if (airplane.canReturnToFleet()) {
-                    airplanesIterator.remove();
-                    setFreePlanes(freePlanes + 1);
-                    buildAirportGraph();
-                    continue;
-                } else {
-                    boolean wasGrounded = airplane.grounded();
-                    completedJourneys += airplane.advance(elapsed);
-                    if (!wasGrounded && airplane.grounded()) {
-                        refreshWaitingItineraries(airplane.getLastAirport());
-                    }
-                    passengersDeliveredLabel.setText("Passengers delivered: " + completedJourneys);
-                }
-            }
-
-            // we pray to code actions to teach us tricks like this
-            retiringRoutes.removeIf(route ->
-                airplanes.stream().noneMatch(airplane ->
-                    airplane.onRoute(route) && !airplane.grounded()
-                )
-            );
-
-            // first time making a stream entirely on my own (not even google), plz work
-            if (airports.stream().anyMatch(airport -> airport.overflowed())) {
-                playing = false;
-
-                // callback to RunMiniAirways to do all the "ya lose" stuff
-                onGameOver.accept(completedJourneys);
-            }
-            
-            repaint();
         }
+
+        // using explicit iterator bc for-each would throw ConcurrentModificationException
+        // and regular for loop would have to account for changing final index
+        Iterator<Airplane> airplanesIterator = airplanes.iterator();
+        while (airplanesIterator.hasNext()) {
+            Airplane airplane = airplanesIterator.next();
+            if (airplane.canReturnToFleet()) {
+                airplanesIterator.remove();
+                setFreePlanes(freePlanes + 1);
+                buildAirportGraph();
+            } else {
+                boolean wasGrounded = airplane.grounded();
+                completedJourneys += airplane.advance(elapsed);
+                if (!wasGrounded && airplane.grounded()) {
+                    refreshWaitingItineraries(airplane.getLastAirport());
+                }
+                passengersDeliveredLabel.setText("Passengers delivered: " + completedJourneys);
+            }
+        }
+
+        // we pray to code actions to teach us tricks like this
+        retiringRoutes.removeIf(route ->
+            airplanes.stream().noneMatch(airplane ->
+                airplane.onRoute(route) && !airplane.grounded()
+            )
+        );
+
+        // first time making a stream entirely on my own (not even google), plz work
+        if (airports.stream().anyMatch(airport -> airport.overflowed())) {
+            stopGame();
+
+            // callback to RunMiniAirways to do all the "ya lose" stuff
+            onGameOver.accept(completedJourneys);
+        }
+
+        repaint();
     }
 
     private Route applyRouteDrop(Airport airport) {
@@ -583,6 +603,8 @@ public class GamePanel extends JPanel {
             }
         }
 
+        itineraryCache.clear();
+
         // turned this into a stream for fun
         airports.forEach(airport -> refreshWaitingItineraries(airport));
     }
@@ -605,7 +627,16 @@ public class GamePanel extends JPanel {
         }
     }
 
-    public List<Airport> findItinerary(Airport start, Airport destination) {
+    public List<Airport> findItinerary(Airport origin, Airport destination) {
+        // i can't believe some of these methods you find
+        // they genuinely have methods for everything
+        return itineraryCache.computeIfAbsent(
+            new ItineraryKey(origin, destination),
+            key -> List.copyOf(searchItinerary(key.origin(), key.destination()))
+        );
+    }
+
+    private List<Airport> searchItinerary(Airport start, Airport destination) {
         Queue<Airport> searchEdge = new ArrayDeque<>();
         Map<Airport, Airport> visitedPaths = new HashMap<>();
 

@@ -19,8 +19,9 @@ import java.util.Queue;
  * Airport
  */
 public final class Airport implements Drawable {
-	private static final double RADIUS = 40;
-    private static final double REMOVE_BUTTON_RADIUS = 15;
+    private static final double RADIUS = 24;
+    private static final double REMOVE_BUTTON_RADIUS = 10;
+    static final int CAPACITY = 36;
 
     // for capacity indicator color
     private static final int INDICATOR_COLOR_STEPS = 21;
@@ -30,7 +31,6 @@ public final class Airport implements Drawable {
     public final double y;
 
     private Queue<Passenger> passengers;
-    private final int capacity = 1000;
 
     public Airport(double x, double y) {
         this.x = x;
@@ -67,7 +67,7 @@ public final class Airport implements Drawable {
             g.fill(circle);
             
             g.setColor(Color.BLACK);
-            g.setStroke(new BasicStroke(3f));
+            g.setStroke(new BasicStroke(2f));
             g.draw(circle);
             drawWaitingPassengers(g);
         } finally {
@@ -82,7 +82,7 @@ public final class Airport implements Drawable {
     //
     // i lowk overengineered the hell out of this
     private Color getCapacityColor() {
-        double relCap = (double) passengers.size() / capacity;
+        double relCap = (double) passengers.size() / CAPACITY;
         relCap = Math.max(0f, Math.min(1f, relCap)); // just in case
         relCap = Math.round(relCap * (INDICATOR_COLOR_STEPS - 1)) / (INDICATOR_COLOR_STEPS - 1.0);
 
@@ -107,7 +107,7 @@ public final class Airport implements Drawable {
 
         Graphics2D textGraphics = (Graphics2D) g.create();
         try {
-            textGraphics.setFont(g.getFont().deriveFont(Font.BOLD, 32f));
+            textGraphics.setFont(g.getFont().deriveFont(Font.BOLD, 20f));
             textGraphics.setColor(Color.BLACK);
 
             String text = Integer.toString(count);
@@ -142,24 +142,24 @@ public final class Airport implements Drawable {
         double centerY = removeCenter.getY();
         Ellipse2D removeBack = makeRemoveBack(removeCenter);
         Line2D toDownRight = new Line2D.Double(
-            centerX - 4, centerY - 4,
-            centerX + 4, centerY + 4
+            centerX - 3, centerY - 3,
+            centerX + 3, centerY + 3
         );
 
         Line2D toUpLeft = new Line2D.Double(
-            centerX - 4, centerY + 4,
-            centerX + 4, centerY - 4
+            centerX - 3, centerY + 3,
+            centerX + 3, centerY - 3
         );
 
         BasicStroke xStroke = new BasicStroke(
-            3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND
+            2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND
         );
 
         Color oldColor = g.getColor();
         Stroke oldStroke = g.getStroke();
         try {
             g.setColor(Color.BLACK);
-            g.setStroke(new BasicStroke(3f));
+            g.setStroke(new BasicStroke(2f));
             g.draw(removeBack);
             g.setColor(Color.RED);
             g.fill(removeBack);
@@ -216,6 +216,6 @@ public final class Airport implements Drawable {
     }
 
     public boolean overflowed() {
-        return passengers.size() > capacity;
+        return passengers.size() > CAPACITY;
     }
 }
