@@ -18,7 +18,7 @@ import java.util.Queue;
 /**
  * Airport
  */
-public final class Airport implements Drawable {
+public final class Airport {
     private static final double RADIUS = 24;
     private static final double REMOVE_BUTTON_RADIUS = 10;
     static final int CAPACITY = 36;
@@ -49,8 +49,6 @@ public final class Airport implements Drawable {
         return point.distanceSq(center()) <= RADIUS * RADIUS;
     }
 
-	// TODO: allow for drawing variable shape and size airports
-    @Override
     public void draw(Graphics2D g) {
         Ellipse2D.Double circle = new Ellipse2D.Double(
             x - RADIUS, y - RADIUS,

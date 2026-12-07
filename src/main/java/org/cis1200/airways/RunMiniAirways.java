@@ -1,18 +1,27 @@
 package org.cis1200.airways;
 
-import java.awt.*;
+import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.Component;
+import java.awt.Dimension;
 import java.awt.event.WindowEvent;
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.BufferedReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.function.Consumer;
 
-import javax.swing.*;
+import javax.swing.JButton;
+import javax.swing.JFileChooser;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JLayeredPane;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
@@ -25,19 +34,21 @@ public class RunMiniAirways implements Runnable {
         final JFrame frame = new JFrame("Top Level Frame");
 
         final CardLayout screens = new CardLayout();
-        JPanel cards = new JPanel(screens);
+        final JPanel cards = new JPanel(screens);
 
         final JPanel home = new JPanel();
         
         // status
         final JLabel status = new JLabel("Running...");
 
-        JLabel freePlanes = new JLabel();
-        JLabel delivered = new JLabel("Passengers delivered: 0");
+        final JLabel freePlanes = new JLabel();
+        final JLabel delivered = new JLabel("Passengers delivered: 0");
 
         final JPanel chooseMap = new JPanel();
         final JButton defaultMap = new JButton("Default Map");
-        final JButton customMap = new JButton("customMap");
+        final JButton customMap = new JButton("Custom Map");
+
+        final JButton instructionButton = new JButton("How to Play");
 
         final JPanel loss = new JPanel();
         final JLabel finalScore = new JLabel();
@@ -60,16 +71,16 @@ public class RunMiniAirways implements Runnable {
         frame.add(gamePanel, BorderLayout.CENTER);
 
         // you can do this in Ocaml so might as well try it in java
-        Consumer<MapSource> setupGame = source -> {
+        final Consumer<MapSource> setupGame = source -> {
             try {
-                MapDefinition map = source.load();
+                final MapDefinition map = source.load();
                 if (map == null) {
                     return;
                 }
 
                 screens.show(cards, "game");
                 gamePanel.startNewGame(map);
-            } catch (IOException e) {
+            } catch (final IOException e) {
                 JOptionPane.showMessageDialog(
                     frame, e.getMessage(), "Couldn't load map", JOptionPane.ERROR_MESSAGE
                 );
@@ -88,38 +99,53 @@ public class RunMiniAirways implements Runnable {
             screens.show(cards, "chooseMap");
         });
 
-        // TODO: make look nice
         // TODO: edit Swing "Look & Feel"
-        JButton play = new JButton("New Game");
+        final JButton play = new JButton("New Game");
         play.addActionListener(event -> screens.show(cards, "chooseMap"));
 
         home.add(play);
-        JButton exit = new JButton("Exit");
+
+        instructionButton.addActionListener(event -> showInstructions(frame));
+        home.add(instructionButton);
+        final JButton exit = new JButton("Exit");
         exit.addActionListener(event ->
             frame.dispatchEvent(new WindowEvent(frame, WindowEvent.WINDOW_CLOSING))
         );
         home.add(exit);
         
-        JPanel gameInfo = new JPanel();
+        final JPanel gameInfo = new JPanel();
 
         gameInfo.add(delivered);
 
-        JPanel backArrow = new JPanel();
-        JButton back = new JButton("←");
+        JButton gameHelp = new JButton("?");
+        gameHelp.setToolTipText("How to Play");
+        gameHelp.addActionListener(event -> {
+                gamePanel.stopGame();
+                try {
+                    showInstructions(frame);
+                } finally {
+                    gamePanel.startClock();
+                }
+            }
+        );
+        gameInfo.add(gameHelp);
+
+        final JPanel backArrow = new JPanel();
+        final JButton back = new JButton("←");
         back.addActionListener(event -> {
             gamePanel.stopGame();
             screens.show(cards, "home");
         });
         backArrow.add(back);
 
-        JPanel fleet = new JPanel();
+        final JPanel fleet = new JPanel();
 
-        JButton unassignPlane = new JButton("- Plane");
+        final JButton unassignPlane = new JButton("- Plane");
         unassignPlane.addActionListener(event -> {
             gamePanel.requestRecallFromSelected();
         });
 
-        JButton assignPlane = new JButton("+ Plane");
+        final JButton assignPlane = new JButton("+ Plane");
         assignPlane.addActionListener(event -> {
             gamePanel.assignPlaneToSelected();
         });
@@ -128,7 +154,7 @@ public class RunMiniAirways implements Runnable {
         fleet.add(unassignPlane);
         fleet.add(assignPlane);
         
-        JLayeredPane layers = new JLayeredPane() {
+        final JLayeredPane layers = new JLayeredPane() {
             @Override 
             public Dimension getPreferredSize() {
                 return gamePanel.getPreferredSize();
@@ -138,13 +164,13 @@ public class RunMiniAirways implements Runnable {
             public void doLayout() {
                 gamePanel.setBounds(0, 0, getWidth(), getHeight());
                 
-                Dimension clockSize = gameInfo.getPreferredSize();
+                final Dimension clockSize = gameInfo.getPreferredSize();
                 gameInfo.setBounds(getWidth() - clockSize.width - 16, 16, clockSize.width, clockSize.height);
 
-                Dimension arrowSize = backArrow.getPreferredSize();
+                final Dimension arrowSize = backArrow.getPreferredSize();
                 backArrow.setBounds(16, 16, arrowSize.width, arrowSize.height);
 
-                Dimension fleetSize = fleet.getPreferredSize();
+                final Dimension fleetSize = fleet.getPreferredSize();
                 fleet.setBounds((getWidth() - fleetSize.width) / 2, getHeight() - fleetSize.height - 16, fleetSize.width, fleetSize.height);
             }
         };
@@ -173,30 +199,30 @@ public class RunMiniAirways implements Runnable {
         MapDefinition load() throws IOException;
     }
 
-    private MapDefinition parseMap(InputStream input) throws IOException {
-        BufferedReader mapReader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
+    private MapDefinition parseMap(final InputStream input) throws IOException {
+        final BufferedReader mapReader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
         if (!mapReader.readLine().equals("normX,normY,opensAtSeconds")) {
             throw new IOException("Malformed CSV header");
         }
 
-        ArrayList<AirportSpec> parsed = new ArrayList<>();
+        final ArrayList<AirportSpec> parsed = new ArrayList<>();
         int lineCounter = 1; // for displaying errors in formatting
         String line = mapReader.readLine();
         try {
             while (line != null) {
-                String[] fields = line.split(",", -1); // use -1 to always grab every part (even empty)
+                final String[] fields = line.split(",", -1); // use -1 to always grab every part (even empty)
                 if (fields.length != 3) {
                     throw new IOException("Incorrect number of fields on line " + lineCounter);
                 }
-                double x = Double.parseDouble(fields[0].strip());
-                double y = Double.parseDouble(fields[1].strip());
-                int opensAtSeconds = Integer.parseInt(fields[2].strip());
+                final double x = Double.parseDouble(fields[0].strip());
+                final double y = Double.parseDouble(fields[1].strip());
+                final int opensAtSeconds = Integer.parseInt(fields[2].strip());
                 parsed.add(new AirportSpec(x, y, opensAtSeconds));
 
                 line = mapReader.readLine();
                 lineCounter++;
             }
-        } catch (NumberFormatException e) {
+        } catch (final NumberFormatException e) {
             throw new IOException("Parse error on line " + lineCounter + ": ", e);
         }
         return new MapDefinition(parsed);
@@ -211,9 +237,9 @@ public class RunMiniAirways implements Runnable {
         }
     }
 
-    private MapDefinition loadCustomMap(Component parent) throws IOException {
+    private MapDefinition loadCustomMap(final Component parent) throws IOException {
         // i'm guessing that this just uses the underlying os file picker
-        JFileChooser filePicker = new JFileChooser();
+        final JFileChooser filePicker = new JFileChooser();
         filePicker.setFileFilter(new FileNameExtensionFilter("CSV map files (*.csv)", "csv"));
         filePicker.setAcceptAllFileFilterUsed(false);
 
@@ -221,9 +247,29 @@ public class RunMiniAirways implements Runnable {
             return null;
         }
 
-        Path path = filePicker.getSelectedFile().toPath();
+        final Path path = filePicker.getSelectedFile().toPath();
         try (InputStream input = Files.newInputStream(path)) {
             return parseMap(input);
         }
+    }
+
+    private void showInstructions(JFrame frame) {
+        String instructions = """
+        Welcome to Mini Airways!
+        The goal is simple: deliver as many passengers for as long as possible without any airports overcrowding.
+        Passengers accumulate over time, and as the game goes on, new airports will also appear.
+        You have a limited number of planes to allocate across your routes, so use them wisely!
+
+        Here are the tools you get.
+        - Route building: Drag from one airport to another to create a route
+        - Route editing: Click a route to select it. The little end handles that appear can be used to extend it, or click the red x above a stop to remove that stop.
+            - You can make loops! Planes on looping routes only fly in one direction, instead of flipping at endpoints.
+        - Plane managing: After selecting a route, click "+ Plane" or "- Plane" to assign or recall planes from a route.
+            - Recalled planes will continue on their current route until the next stop, at which point they will return to your fleet.
+        """;
+
+        JOptionPane.showMessageDialog(
+            frame, instructions, "How to Play", JOptionPane.INFORMATION_MESSAGE
+        );
     }
 }

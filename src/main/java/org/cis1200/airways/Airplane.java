@@ -14,7 +14,7 @@ import java.util.List;
 /**
  * Airplane
  */
-public class Airplane implements Drawable {
+public class Airplane {
     // all the defaults
     private static final double DEFAULT_SPEED = 200;
 
@@ -135,8 +135,6 @@ public class Airplane implements Drawable {
         return currentLeg == null;
     }
 
-    // TODO: do smth better than a square
-    @Override
     public void draw(Graphics2D g) {
         if (grounded()) return;
         Point2D midpoint = currentLeg == null ? lastAirport.center() : currentLeg.getPosition(distanceOnLeg);

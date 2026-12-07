@@ -232,7 +232,7 @@ public class GamePanel extends JPanel {
         timer.stop();
     }
 
-    private void startClock() {
+    void startClock() {
         playing = true;
         lastNanoTime = System.nanoTime();
         timer.start();
@@ -482,7 +482,7 @@ public class GamePanel extends JPanel {
             Graphics2D gt = (Graphics2D) g2d.create(); // for transparency of retiring routes
             try {
                 gt.setComposite(AlphaComposite.SrcOver.derive(0.25f)); // sets to 25% opacity hopefully
-                for (Drawable route : retiringRoutes) {
+                for (Route route : retiringRoutes) {
                     route.draw(gt);
                 }
             } finally {
@@ -491,7 +491,7 @@ public class GamePanel extends JPanel {
 
             // Draw routes, then airports, then airplanes, to
             // ensure objects don't overlap in unintended ways
-            for (Drawable route : routes) {
+            for (Route route : routes) {
                 route.draw(g2d);
             }
 
@@ -520,11 +520,11 @@ public class GamePanel extends JPanel {
                 preview.draw(g2d);
             }
             
-            for (Drawable airport : airports) {
+            for (Airport airport : airports) {
                 airport.draw(g2d);
             }
             
-            for (Drawable airplane : airplanes) {
+            for (Airplane airplane : airplanes) {
                 airplane.draw(g2d);
             }
             if (selectedRoute != null) {

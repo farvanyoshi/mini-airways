@@ -3,7 +3,7 @@ package org.cis1200.airways;
 import java.awt.*;
 import java.awt.geom.*;
 
-class Leg implements Drawable {
+class Leg {
     static final float WIDTH = 8f;
     private static final double HIT_RADIUS = 6;
 

@@ -1,9 +1,0 @@
-{
-    "name": "Default",
-    "airports": [
-        { "id": "A", "normX": 0.250, "normY": 0.200, "opensAtSeconds": 0 },
-        { "id": "B", "normX": 0.416, "normY": 0.645, "opensAtSeconds": 0 },
-        { "id": "C", "normX": 0.905, "normY": 0.495, "opensAtSeconds": 0 },
-        { "id": "D", "normX": 0.683, "normY": 0.740, "opensAtSeconds": 30 }
-    ]
-}

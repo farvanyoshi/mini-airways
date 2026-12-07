@@ -17,7 +17,7 @@ import java.util.List;
 /**
  * Route
  */
-public final class Route implements Drawable, Iterable<Airport> {
+public final class Route implements Iterable<Airport> {
     enum Endpoint {
         START, END
     }
@@ -193,7 +193,6 @@ public final class Route implements Drawable, Iterable<Airport> {
         return legs.get(legIndex).getPosition(distance);
     }
     
-    @Override
     public void draw(Graphics2D g) {
         Color oldColor = g.getColor();
         try {
