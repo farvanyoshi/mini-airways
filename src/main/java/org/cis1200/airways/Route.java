@@ -8,14 +8,16 @@ import java.awt.geom.Area;
 import java.awt.geom.Line2D;
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 
 // i wish i could use a record :(
 /**
  * Route
  */
-public final class Route implements Drawable {
+public final class Route implements Drawable, Iterable<Airport> {
     enum Endpoint {
         START, END
     }
@@ -145,6 +147,12 @@ public final class Route implements Drawable {
         buildLegs();
     }
 
+    public void remove(Airport airport) {
+        stops.remove(airport);
+        if (numStops() < 3) loop = false;
+        buildLegs();
+    }
+
     public boolean closeLoop() {
         if (loop || numStops() < 3) {
             return false;
@@ -270,5 +278,10 @@ public final class Route implements Drawable {
 
     public boolean isLoop() {
         return loop;
+    }
+
+    @Override
+    public Iterator<Airport> iterator() {
+        return Collections.unmodifiableList(stops).iterator();
     }
 }

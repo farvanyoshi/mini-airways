@@ -7,6 +7,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Stroke;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
 import java.awt.geom.Point2D;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ import java.util.Queue;
  */
 public final class Airport implements Drawable {
 	private static final double RADIUS = 40;
+    private static final double REMOVE_BUTTON_RADIUS = 15;
 
     // for capacity indicator color
     private static final int INDICATOR_COLOR_STEPS = 21;
@@ -120,6 +122,58 @@ public final class Airport implements Drawable {
         } finally {
             textGraphics.dispose();
         }
+    }
+
+    private Ellipse2D makeRemoveBack(Point2D center) {
+        return new Ellipse2D.Double(
+            center.getX() - REMOVE_BUTTON_RADIUS, center.getY() - REMOVE_BUTTON_RADIUS,
+            REMOVE_BUTTON_RADIUS * 2, REMOVE_BUTTON_RADIUS * 2
+        );
+    }
+
+    private Point2D getRemoveCenter() {
+        double compDistFromCenter = RADIUS / Math.sqrt(2);
+        return new Point2D.Double(x + compDistFromCenter, y - compDistFromCenter);
+    }
+
+    public void drawRemoveButton(Graphics2D g) {
+        Point2D removeCenter = getRemoveCenter();
+        double centerX = removeCenter.getX();
+        double centerY = removeCenter.getY();
+        Ellipse2D removeBack = makeRemoveBack(removeCenter);
+        Line2D toDownRight = new Line2D.Double(
+            centerX - 4, centerY - 4,
+            centerX + 4, centerY + 4
+        );
+
+        Line2D toUpLeft = new Line2D.Double(
+            centerX - 4, centerY + 4,
+            centerX + 4, centerY - 4
+        );
+
+        BasicStroke xStroke = new BasicStroke(
+            3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND
+        );
+
+        Color oldColor = g.getColor();
+        Stroke oldStroke = g.getStroke();
+        try {
+            g.setColor(Color.BLACK);
+            g.setStroke(new BasicStroke(3f));
+            g.draw(removeBack);
+            g.setColor(Color.RED);
+            g.fill(removeBack);
+            g.setColor(Color.WHITE);
+            g.fill(xStroke.createStrokedShape(toUpLeft));
+            g.fill(xStroke.createStrokedShape(toDownRight));
+        } finally {
+            g.setColor(oldColor);
+            g.setStroke(oldStroke);
+        }
+    }
+
+    public boolean inRemove(Point2D p) {
+        return makeRemoveBack(getRemoveCenter()).contains(p);
     }
 
     public static double getRadius() {

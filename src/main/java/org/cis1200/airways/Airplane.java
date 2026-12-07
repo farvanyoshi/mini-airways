@@ -2,14 +2,14 @@ package org.cis1200.airways;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Stroke;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.List;
-
-// TODO: add subtypes of airplane for various airplanes (commercial airliners, business jets, etc.)
 
 /**
  * Airplane
@@ -163,10 +163,40 @@ public class Airplane implements Drawable {
             g.setStroke(oldStroke);
             g.setColor(oldColor);
         }
+
+        drawPassengers(g, midpoint);
+    }
+
+    private void drawPassengers(Graphics2D g, Point2D planeCenter) {
+        int count = passengers.size();
+        double x = planeCenter.getX();
+        double y = planeCenter.getY();
+
+        if (count == 0) return;
+        Graphics2D textGraphics = (Graphics2D) g.create();
+        try {
+            textGraphics.setFont(g.getFont().deriveFont(Font.BOLD, 16f));
+            textGraphics.setColor(Color.BLACK);
+
+            String text = Integer.toString(count);
+            FontMetrics metrics = textGraphics.getFontMetrics();
+
+            // who decided to make the point used for rendering completely arbitrary
+            // for every single thing
+            float leftEdge = (float) (x - metrics.stringWidth(text) / 2.0);
+            float baseline = (float) (y + (metrics.getAscent() - metrics.getDescent()) / 2.0);
+
+            textGraphics.drawString(text, leftEdge, baseline);
+        } finally {
+            textGraphics.dispose();
+        }
     }
 
     public int getDirection() {
         return direction;
     }
     
+    public boolean canReturnToFleet() {
+        return grounded() && (recalled() || !route.contains(lastAirport));
+    }
 }
