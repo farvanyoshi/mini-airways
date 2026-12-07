@@ -37,7 +37,7 @@ public class Airplane implements Drawable {
 
     private List<Passenger> passengers;
 
-    private final int capacity = 6;
+    private final int capacity = 120;
 
     public Airplane(Route route, Airport start, double speed) {
         this.route = route;
@@ -198,5 +198,9 @@ public class Airplane implements Drawable {
     
     public boolean canReturnToFleet() {
         return grounded() && (recalled() || !route.contains(lastAirport));
+    }
+
+    public Airport getLastAirport() {
+        return lastAirport;
     }
 }

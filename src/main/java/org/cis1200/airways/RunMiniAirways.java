@@ -32,7 +32,7 @@ public class RunMiniAirways implements Runnable {
         JButton play = new JButton("Play Demo");
         play.addActionListener(event -> {
             screens.show(cards, "game");
-            gamePanel.setupDemoGame();
+            gamePanel.startNewGame();
         });
 
         home.add(play);

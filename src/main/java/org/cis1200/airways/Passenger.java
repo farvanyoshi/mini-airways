@@ -8,7 +8,7 @@ import java.util.List;
  */
 class Passenger {
     private final Airport destination;
-    private List<Airport> itinerary = null;
+    private List<Airport> itinerary = List.of();
     private int nextStopIndex = 0;
 
     public Passenger(Airport destination) {
@@ -32,5 +32,9 @@ class Passenger {
         if (airport == nextStop()) {
             nextStopIndex++;
         }
+    }
+
+    public List<Airport> remainingStops() {
+        return List.copyOf(itinerary.subList(nextStopIndex, itinerary.size()));
     }
 }

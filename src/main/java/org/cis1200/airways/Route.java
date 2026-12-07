@@ -23,7 +23,7 @@ public final class Route implements Drawable, Iterable<Airport> {
     }
 
     private static final int EXTENSION_STEM_LENGTH = 55;
-    private static final int EXTENSION_BAR_LENGTH = 20;
+    private static final int EXTENSION_BAR_LENGTH = 40;
 
     private static final int EXTENSION_BAR_HALF_LENGTH = EXTENSION_BAR_LENGTH / 2;
 
@@ -255,7 +255,7 @@ public final class Route implements Drawable, Iterable<Airport> {
 
         BasicStroke stemStroke = new BasicStroke(12f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER);
         Area extension = new Area(stemStroke.createStrokedShape(stem));
-        extension.add(new Area(new BasicStroke(6f).createStrokedShape(bar)));
+        extension.add(new Area(new BasicStroke(9f).createStrokedShape(bar)));
         return extension;
     }
 

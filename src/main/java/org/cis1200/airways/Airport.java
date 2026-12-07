@@ -30,7 +30,7 @@ public final class Airport implements Drawable {
     public final double y;
 
     private Queue<Passenger> passengers;
-    private final int capacity = 20;
+    private final int capacity = 1000;
 
     public Airport(double x, double y) {
         this.x = x;
@@ -183,6 +183,10 @@ public final class Airport implements Drawable {
     // package-private bc GamePanel needs it to spawn passengers
     void enqueuePassenger(Passenger passenger) {
         passengers.add(passenger);
+    }
+
+    List<Passenger> waitingPassengers() {
+        return List.copyOf(passengers);
     }
 
     public int receiveArrival(List<Passenger> arrivals) {

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.Queue;
+import java.util.Random;
 
 import javax.swing.*;
 
@@ -59,6 +60,10 @@ public class GamePanel extends JPanel {
 
     private static final double NS_PER_S = 1e9;
 
+    private static final double SPAWN_INTERVAL = 4;
+
+    private static final int MAX_SPAWN = 80;
+
     private long lastNanoTime;
 
     private int freePlanes;
@@ -69,6 +74,10 @@ public class GamePanel extends JPanel {
     public int completedJourneys;
 
     private Map<Airport, Set<Airport>> graph = new HashMap<>();
+
+    private final Random random = new Random();
+
+    private double spawnTimer = 0;
 
     public GamePanel(JLabel status, JLabel freePlanesLabel, JLabel passengersDeliveredLabel) {
         setBorder(BorderFactory.createLineBorder(Color.BLACK));
@@ -199,6 +208,18 @@ public class GamePanel extends JPanel {
         buildAirportGraph();
     }
 
+    public void startNewGame() {
+        airports.clear();
+        airports.addAll(List.of(
+            new Airport(240, 220),
+            new Airport(700, 260),
+            new Airport(450, 500)
+        ));
+        playing = true;
+        setFreePlanes(2);
+        spawnTimer = 0;
+    }
+
     public void setupDemoGame() {
         setFreePlanes(2);
 
@@ -234,7 +255,7 @@ public class GamePanel extends JPanel {
         buildAirportGraph();
 
         Passenger testPassenger = new Passenger(airport[2]);
-        testPassenger.setItinerary(findItinerary(airport[0], airport[2]));
+        planTrip(testPassenger, airport[0]);
 
         airport[0].enqueuePassenger(testPassenger);
 
@@ -251,6 +272,15 @@ public class GamePanel extends JPanel {
             double elapsed = (now - lastNanoTime) / NS_PER_S;
             lastNanoTime = now;
 
+            spawnTimer += elapsed;
+            while (spawnTimer >= SPAWN_INTERVAL) {
+                spawnTimer -= SPAWN_INTERVAL;
+                int numSpawned = random.nextInt(MAX_SPAWN);
+                for (int i = 0; i < numSpawned; i++) {
+                    spawnPassenger();
+                }
+            }
+
             // using explicit iterator bc for-each would throw ConcurrentModificationException
             // and regular for loop would have to account for changing final index
             Iterator<Airplane> airplanesIterator = airplanes.iterator();
@@ -262,7 +292,11 @@ public class GamePanel extends JPanel {
                     buildAirportGraph();
                     continue;
                 } else {
+                    boolean wasGrounded = airplane.grounded();
                     completedJourneys += airplane.advance(elapsed);
+                    if (!wasGrounded && airplane.grounded()) {
+                        refreshWaitingItineraries(airplane.getLastAirport());
+                    }
                     passengersDeliveredLabel.setText("Passengers delivered: " + completedJourneys);
                 }
             }
@@ -447,6 +481,28 @@ public class GamePanel extends JPanel {
                 if (backward) addConnection(second, first);
             }
         }
+
+        for (Airport airport : airports) {
+            refreshWaitingItineraries(airport);
+        }
+    }
+
+    private void refreshWaitingItineraries(Airport airport) {
+        for (Passenger passenger : airport.waitingPassengers()) {
+            List<Airport> remaining = passenger.remainingStops();
+            if (remaining.isEmpty()) {
+                planTrip(passenger, airport);
+                continue;
+            }
+            Airport from = airport;
+            for (Airport to : remaining) {
+                if (!graph.getOrDefault(from, Set.of()).contains(to)) {
+                    planTrip(passenger, airport);
+                    break;
+                }
+                from = to;
+            }
+        }
     }
 
     public List<Airport> findItinerary(Airport start, Airport destination) {
@@ -480,8 +536,8 @@ public class GamePanel extends JPanel {
         return List.of();
     }
 
-    public List<Airport> planTrip(Passenger passenger, Airport fromAirport) {
-        return findItinerary(fromAirport, passenger.getDestination());
+    public void planTrip(Passenger passenger, Airport fromAirport) {
+        passenger.setItinerary(findItinerary(fromAirport, passenger.getDestination()));
     }
 
     private void addConnection(Airport start, Airport end) {
@@ -498,7 +554,21 @@ public class GamePanel extends JPanel {
         }
     }
 
-    private Passenger createPassenger()  {
-        return null;
+    private void spawnPassenger()  {
+        int airportCount = airports.size();
+        if (airportCount < 2) return;
+
+        int originIndex = random.nextInt(airportCount);
+        int destinationIndex = random.nextInt(airportCount - 1);
+
+        // to ensure origin and dest don't overlap
+        if (destinationIndex >= originIndex) destinationIndex++;
+
+        Airport origin = airports.get(originIndex);
+        Airport destination = airports.get(destinationIndex);
+
+        Passenger newPassenger = new Passenger(destination);
+        planTrip(newPassenger, origin);
+        origin.enqueuePassenger(newPassenger);
     }
 }
