@@ -6,7 +6,7 @@ import java.util.List;
 /**
  * MapDefinition
  */
-public record MapDefinition(String name, List<AirportSpec> airports) {
+public record MapDefinition(List<AirportSpec> airports) {
     public MapDefinition {
         // guarantees airports is sorted for GamePanel
         airports = airports.stream()

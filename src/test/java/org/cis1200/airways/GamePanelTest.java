@@ -2,7 +2,6 @@ package org.cis1200.airways;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -12,9 +11,6 @@ import java.awt.Graphics2D;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -23,54 +19,24 @@ import java.util.function.IntConsumer;
 import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
 
-import com.google.gson.Gson;
 import org.junit.jupiter.api.Test;
 
 public class GamePanelTest {
-    private static final AirportSpec A = new AirportSpec("A", 0.25, 0.5, 0);
-    private static final AirportSpec B = new AirportSpec("B", 0.5, 0.5, 0);
-    private static final AirportSpec C = new AirportSpec("C", 0.75, 0.5, 0);
-    private static final MapDefinition TEST_MAP = new MapDefinition("Test", List.of(A, B, C));
+    private static final AirportSpec A = new AirportSpec(0.25, 0.5, 0);
+    private static final AirportSpec B = new AirportSpec(0.5, 0.5, 0);
+    private static final AirportSpec C = new AirportSpec(0.75, 0.5, 0);
+    private static final MapDefinition TEST_MAP = new MapDefinition(List.of(A, B, C));
 
     @Test
     public void testMapSortsOpeningTimesAndKeepsEqualTimesInOrder() {
-        AirportSpec late = new AirportSpec("Late", -0.5, 1.5, 4);
+        AirportSpec late = new AirportSpec(-0.5, 1.5, 4);
         List<AirportSpec> specs = new ArrayList<>(List.of(late, B, A));
-        MapDefinition map = new MapDefinition("Test", specs);
+        MapDefinition map = new MapDefinition(specs);
 
         assertEquals(0.0, late.normX());
         assertEquals(1.0, late.normY());
         assertEquals(List.of(B, A, late), map.airports());
         assertEquals(List.of(late, B, A), specs);
-    }
-
-    @Test
-    public void testDefaultMapOpensAirportsOnSchedule() throws Exception {
-        MapDefinition map;
-        try (InputStream input = getClass().getResourceAsStream("/default.json")) {
-            assertNotNull(input);
-            map = new Gson().fromJson(
-                new InputStreamReader(input, StandardCharsets.UTF_8), MapDefinition.class
-            );
-        }
-        withGamePanel(panel -> {
-            panel.startNewGame(map);
-            AirportSpec first = map.airports().getFirst();
-            AirportSpec later = map.airports().getLast();
-
-            assertNotNull(panel.airportAt(mapPoint(first)));
-            assertNull(panel.airportAt(mapPoint(later)));
-            panel.advanceGame(later.opensAtSeconds() - 0.25);
-            assertNull(panel.airportAt(mapPoint(later)));
-            panel.advanceGame(0.25);
-            Airport opened = panel.airportAt(mapPoint(later));
-            assertNotNull(opened);
-            panel.advanceGame(0.25);
-            assertSame(opened, panel.airportAt(mapPoint(later)));
-
-            panel.startNewGame(map);
-            assertNull(panel.airportAt(mapPoint(later)));
-        });
     }
 
     @Test

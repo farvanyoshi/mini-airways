@@ -5,15 +5,15 @@ import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.BufferedReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.function.Consumer;
 
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
-
-import com.google.gson.Gson;
-import com.google.gson.JsonParseException;
 
 /**
  * Game Main class that specifies the frame and widgets of the GUI
@@ -72,10 +72,6 @@ public class RunMiniAirways implements Runnable {
             } catch (IOException e) {
                 JOptionPane.showMessageDialog(
                     frame, e.getMessage(), "Couldn't load map", JOptionPane.ERROR_MESSAGE
-                );
-            } catch (JsonParseException e) {
-                JOptionPane.showMessageDialog(
-                    frame, e.getMessage(), "Invalid JSON", JOptionPane.ERROR_MESSAGE
                 );
             }
         };
@@ -177,18 +173,39 @@ public class RunMiniAirways implements Runnable {
         MapDefinition load() throws IOException;
     }
 
-    private MapDefinition parseMap(InputStream input) {
-        InputStreamReader mapReader = new InputStreamReader(input);
-        // need parser dependency cuz i aint parsing json by hand
+    private MapDefinition parseMap(InputStream input) throws IOException {
+        BufferedReader mapReader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
+        if (!mapReader.readLine().equals("normX,normY,opensAtSeconds")) {
+            throw new IOException("Malformed CSV header");
+        }
 
-        // "who is JSON"
-        return new Gson().fromJson(mapReader, MapDefinition.class);
+        ArrayList<AirportSpec> parsed = new ArrayList<>();
+        int lineCounter = 1; // for displaying errors in formatting
+        String line = mapReader.readLine();
+        try {
+            while (line != null) {
+                String[] fields = line.split(",", -1); // use -1 to always grab every part (even empty)
+                if (fields.length != 3) {
+                    throw new IOException("Incorrect number of fields on line " + lineCounter);
+                }
+                double x = Double.parseDouble(fields[0].strip());
+                double y = Double.parseDouble(fields[1].strip());
+                int opensAtSeconds = Integer.parseInt(fields[2].strip());
+                parsed.add(new AirportSpec(x, y, opensAtSeconds));
+
+                line = mapReader.readLine();
+                lineCounter++;
+            }
+        } catch (NumberFormatException e) {
+            throw new IOException("Parse error on line " + lineCounter + ": ", e);
+        }
+        return new MapDefinition(parsed);
     }
 
     private MapDefinition loadDefaultMap() throws IOException {
-        try (InputStream input = RunMiniAirways.class.getResourceAsStream("/default.json")) {
+        try (InputStream input = RunMiniAirways.class.getResourceAsStream("/default.csv")) {
             if (input == null) {
-                throw new IOException("Could not find default.json");
+                throw new IOException("Could not find default.csv");
             }
             return parseMap(input);
         }
@@ -197,7 +214,7 @@ public class RunMiniAirways implements Runnable {
     private MapDefinition loadCustomMap(Component parent) throws IOException {
         // i'm guessing that this just uses the underlying os file picker
         JFileChooser filePicker = new JFileChooser();
-        filePicker.setFileFilter(new FileNameExtensionFilter("JSON map files (*.json)", "json"));
+        filePicker.setFileFilter(new FileNameExtensionFilter("CSV map files (*.csv)", "csv"));
         filePicker.setAcceptAllFileFilterUsed(false);
 
         if (filePicker.showOpenDialog(parent) != JFileChooser.APPROVE_OPTION) {
