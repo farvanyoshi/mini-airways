@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.geom.Point2D;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -81,6 +82,50 @@ public class GameStateTest {
     }
 
     @Test
+    public void testSharedLegsSeparateBothDirectionsAndKeepPlanesOnTheirLanes() {
+        GameState game = new GameState();
+        game.startNewGame(TEST_MAP);
+        Airport a = game.airports().get(0);
+        Airport b = game.airports().get(1);
+        Airport c = game.airports().get(2);
+        Route forward = new Route(List.of(a, b));
+        game.addRoute(forward);
+        game.advance(0);
+        game.advance(0.5);
+        Airplane first = game.airplanes().get(0);
+
+        // Extending the route rebuilds its legs while this flight keeps its original leg.
+        game.extendRoute(forward, Route.Endpoint.END, c);
+        Route reverse = new Route(List.of(b, a));
+        game.addRoute(reverse);
+        Point2D upperLane = new Point2D.Double(600, 444);
+        Point2D lowerLane = new Point2D.Double(600, 456);
+        assertTrue(forward.contains(upperLane));
+        assertFalse(forward.contains(lowerLane));
+        assertTrue(reverse.contains(lowerLane));
+        assertFalse(reverse.contains(upperLane));
+        assertEquals(
+                444, forward.getExtension(Route.Endpoint.START).getBounds2D().getCenterY(), 1e-6);
+        assertEquals(
+                456, reverse.getExtension(Route.Endpoint.END).getBounds2D().getCenterY(), 1e-6);
+
+        game.advance(0);
+        game.advance(0.5);
+        assertEquals(200, first.flight().distance(), 1e-6);
+        assertTrue(first.contains(new Point2D.Double(622, 444)));
+        assertFalse(first.contains(new Point2D.Double(622, 456)));
+        assertTrue(game.airplanes()
+                        .get(game.airplanes().size() - 1)
+                        .contains(new Point2D.Double(678, 456)));
+
+        assertTrue(game.removeStop(reverse, a));
+        assertFalse(forward.contains(lowerLane));
+        game.advance(1.5);
+        assertTrue(forward.contains(new Point2D.Double(600, 450)));
+        assertEquals(450, forward.legAt(0).getDrawPosition(200).getY(), 1e-6);
+    }
+
+    @Test
     public void testAirportsOpenOnTime() {
         GameState game = new GameState();
         AirportSpec later = new AirportSpec(0.75, 0.5, 2);
@@ -117,7 +162,7 @@ public class GameStateTest {
 
         game.startNewGame(map);
         assertFalse(game.isGameOver());
-        assertTrue(game.airports().getFirst().waitingPassengers().isEmpty());
+        assertTrue(game.airports().get(0).waitingPassengers().isEmpty());
         game.advance(2);
         assertEquals(3, game.airports().size());
     }

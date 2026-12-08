@@ -18,9 +18,7 @@ import java.util.List;
  * Route
  */
 public final class Route implements Iterable<Airport> {
-    enum Endpoint {
-        START, END
-    }
+    enum Endpoint { START, END }
 
     private static final int EXTENSION_STEM_LENGTH = 38;
     private static final int EXTENSION_BAR_LENGTH = 28;
@@ -75,11 +73,11 @@ public final class Route implements Iterable<Airport> {
     }
 
     public Airport getFirst() {
-        return stops.getFirst();
+        return stops.get(0);
     }
 
     public Airport getLast() {
-        return stops.getLast();
+        return stops.get(stops.size() - 1);
     }
 
     public int indexOf(Airport airport) {
@@ -103,27 +101,24 @@ public final class Route implements Iterable<Airport> {
                 // but that can happen if the plane is going backwards from first airport
                 // floorMod gives 2 instead, which is accurate
                 Airport nextStop = get(Math.floorMod(nextStopIndex, numStops()));
-                return new Departure(legs.getLast(), nextStop, direction);
+                return new Departure(legs.get(legs.size() - 1), nextStop, direction);
             }
             direction = -direction;
             nextStopIndex = currentStopIndex + direction;
         }
 
         return new Departure(
-            legs.get(Math.min(nextStopIndex, currentStopIndex)),
-            get(nextStopIndex),
-            direction
-        );
+                legs.get(Math.min(nextStopIndex, currentStopIndex)), get(nextStopIndex), direction);
     }
 
     private void buildLegs() {
         legs.clear();
         for (int i = 0; i < numStops() - 1; i++) {
-            legs.addLast(makeLeg(stops.get(i), stops.get(i + 1)));
+            legs.add(makeLeg(stops.get(i), stops.get(i + 1)));
         }
 
         if (loop) {
-            legs.addLast(makeLeg(stops.getLast(), stops.getFirst()));
+            legs.add(makeLeg(stops.get(stops.size() - 1), stops.get(0)));
         }
     }
 
@@ -135,19 +130,21 @@ public final class Route implements Iterable<Airport> {
 
     public void addFirst(Airport airport) {
         checkNewStop(airport);
-        stops.addFirst(airport);
+        stops.add(0, airport);
         buildLegs();
     }
 
     public void addLast(Airport airport) {
         checkNewStop(airport);
-        stops.addLast(airport);
+        stops.add(airport);
         buildLegs();
     }
 
     public void remove(Airport airport) {
         stops.remove(airport);
-        if (numStops() < 3) loop = false;
+        if (numStops() < 3) {
+            loop = false;
+        }
         buildLegs();
     }
 
@@ -173,6 +170,10 @@ public final class Route implements Iterable<Airport> {
         return legs.size();
     }
 
+    Leg legAt(int index) {
+        return legs.get(index);
+    }
+
     public int numStops() {
         return stops.size();
     }
@@ -182,7 +183,7 @@ public final class Route implements Iterable<Airport> {
             return 0;
         }
 
-        return legs.get(legIndex).length;
+        return legs.get(legIndex).length();
     }
 
     public Point2D getPosition(int legIndex, double distance) {
@@ -192,7 +193,7 @@ public final class Route implements Iterable<Airport> {
 
         return legs.get(legIndex).getPosition(distance);
     }
-    
+
     public void draw(Graphics2D g) {
         Color oldColor = g.getColor();
         try {
@@ -228,33 +229,34 @@ public final class Route implements Iterable<Airport> {
             return new Area();
         }
         boolean isStart = endpoint == Endpoint.START;
-        Leg leg = isStart ? legs.getFirst() : legs.getLast();
+        Leg leg = isStart ? legs.get(0) : legs.get(legs.size() - 1);
 
         // using this instead of null so i don't have to check it
-        if (leg.length == 0) {
+        if (leg.length() == 0) {
             return new Area();
         }
 
-        Point2D start = leg.getPosition(0);
-        Point2D end = leg.getPosition(leg.length);
+        Point2D start = leg.getLaneEndpoint(true);
+        Point2D end = leg.getLaneEndpoint(false);
 
         Point2D outer = isStart ? start : end;
         Point2D inner = isStart ? end : start;
 
         // direction vectors
-        double ux = (outer.getX() - inner.getX()) / leg.length;
-        double uy = (outer.getY() - inner.getY()) / leg.length;
+        double ux = (outer.getX() - inner.getX()) / leg.length();
+        double uy = (outer.getY() - inner.getY()) / leg.length();
 
         double tipX = outer.getX() + EXTENSION_STEM_LENGTH * ux;
         double tipY = outer.getY() + EXTENSION_STEM_LENGTH * uy;
 
-        Line2D stem = new Line2D.Double(outer.getX(), outer.getY(), tipX, tipY);
-        Line2D bar = new Line2D.Double(
-            tipX - EXTENSION_BAR_HALF_LENGTH * uy, tipY + EXTENSION_BAR_HALF_LENGTH * ux,
-            tipX + EXTENSION_BAR_HALF_LENGTH * uy, tipY - EXTENSION_BAR_HALF_LENGTH * ux
-        );
+        Point2D airport = isStart ? leg.start() : leg.end();
+        Line2D stem = new Line2D.Double(airport.getX(), airport.getY(), tipX, tipY);
+        Line2D bar = new Line2D.Double(tipX - EXTENSION_BAR_HALF_LENGTH * uy,
+                tipY + EXTENSION_BAR_HALF_LENGTH * ux, tipX + EXTENSION_BAR_HALF_LENGTH * uy,
+                tipY - EXTENSION_BAR_HALF_LENGTH * ux);
 
-        BasicStroke stemStroke = new BasicStroke(Leg.WIDTH, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER);
+        BasicStroke stemStroke =
+                new BasicStroke(Leg.WIDTH, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER);
         Area extension = new Area(stemStroke.createStrokedShape(stem));
         extension.add(new Area(new BasicStroke(7f).createStrokedShape(bar)));
         return extension;

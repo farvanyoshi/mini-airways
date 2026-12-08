@@ -1,11 +1,13 @@
 package org.cis1200.airways;
 
+import java.awt.geom.Point2D;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -17,6 +19,7 @@ import static org.cis1200.airways.Route.Endpoint.START;
 final class GameState {
     static final int MAP_WIDTH = 1600;
     static final int MAP_HEIGHT = 900;
+    private static final double ROUTE_LANE_SPACING = 12;
 
     static final double SPAWN_INTERVAL = 3;
     private static final int MIN_SPAWN = 1;
@@ -41,13 +44,13 @@ final class GameState {
     private boolean gameOver;
 
     record Snapshot(List<Airport> airports, List<Airplane> airplanes, List<Route> routes,
-                    List<Route> retiringRoutes, List<AirportSpec> pending, int freePlanes,
-                    int completedJourneys, double elapsed, double spawnTimer) {}
+            List<Route> retiringRoutes, List<AirportSpec> pending, int freePlanes,
+            int completedJourneys, double elapsed, double spawnTimer) {}
 
     Snapshot snapshot() {
         return new Snapshot(List.copyOf(airports), List.copyOf(airplanes), List.copyOf(routes),
-            List.copyOf(retiringRoutes), List.copyOf(pending), freePlanes, completedJourneys,
-            gameElapsed, spawnTimer);
+                List.copyOf(retiringRoutes), List.copyOf(pending), freePlanes, completedJourneys,
+                gameElapsed, spawnTimer);
     }
 
     static GameState restore(Snapshot saved) {
@@ -62,6 +65,7 @@ final class GameState {
         game.gameElapsed = saved.elapsed();
         game.spawnTimer = saved.spawnTimer();
         game.rebuildConnections();
+        game.rebuildRouteLanes();
         return game;
     }
 
@@ -129,7 +133,9 @@ final class GameState {
     }
 
     void advance(double elapsed) {
-        if (gameOver) return;
+        if (gameOver) {
+            return;
+        }
 
         spawnTimer += elapsed;
         gameElapsed += elapsed;
@@ -144,6 +150,7 @@ final class GameState {
 
         // using explicit iterator bc for-each would throw ConcurrentModificationException
         // and regular for loop would have to account for changing final index
+        boolean planeLanded = false;
         Iterator<Airplane> airplanesIterator = airplanes.iterator();
         while (airplanesIterator.hasNext()) {
             Airplane airplane = airplanesIterator.next();
@@ -155,38 +162,46 @@ final class GameState {
                 boolean wasGrounded = airplane.grounded();
                 completedJourneys += airplane.advance(elapsed);
                 if (!wasGrounded && airplane.grounded()) {
+                    planeLanded = true;
                     refreshWaitingItineraries(airplane.getLastAirport());
                 }
             }
         }
 
         // we pray to code actions to teach us tricks like this
-        retiringRoutes.removeIf(route ->
-            airplanes.stream().noneMatch(airplane ->
-                airplane.onRoute(route) && !airplane.grounded()
-            )
-        );
+        boolean routeFinishedRetiring = retiringRoutes.removeIf(route
+                -> airplanes.stream().noneMatch(
+                        airplane -> airplane.onRoute(route) && !airplane.grounded()));
+        if (planeLanded || routeFinishedRetiring) {
+            rebuildRouteLanes();
+        }
 
         gameOver = airports.stream().anyMatch(Airport::overflowed);
     }
 
     void addRoute(Route route) {
         routes.add(route);
+        rebuildRouteLanes();
         assignPlane(route);
     }
 
     void extendRoute(Route route, Route.Endpoint endpoint, Airport airport) {
         Airport opposite = endpoint == START ? route.getLast() : route.getFirst();
         if (airport.equals(opposite)) {
-            if (route.closeLoop()) buildAirportGraph();
+            if (!route.closeLoop()) {
+                return;
+            }
         } else if (!route.contains(airport)) {
             if (endpoint == START) {
                 route.addFirst(airport);
             } else {
                 route.addLast(airport);
             }
-            buildAirportGraph();
+        } else {
+            return;
         }
+        rebuildRouteLanes();
+        buildAirportGraph();
     }
 
     // Removing a stop from a two-stop route retires the route.
@@ -199,16 +214,76 @@ final class GameState {
         } else {
             route.remove(airport);
         }
+        rebuildRouteLanes();
         buildAirportGraph();
         return routeRemoved;
     }
 
+    private record SharedLeg(Point2D start, Point2D end) {
+        SharedLeg(Leg leg) {
+            this(leg.start(), leg.end());
+        }
+
+        SharedLeg {
+            // Give both directions of a leg the same lane order.
+            if (start.getX() > end.getX()
+                    || (start.getX() == end.getX() && start.getY() > end.getY())) {
+                Point2D first = start;
+                start = end;
+                end = first;
+            }
+        }
+    }
+
+    private void rebuildRouteLanes() {
+        Map<SharedLeg, Map<Route, List<Leg>>> lanes = new HashMap<>();
+        registerRouteLanes(lanes, routes);
+        registerRouteLanes(lanes, retiringRoutes);
+        for (Airplane airplane : airplanes) {
+            Leg leg = airplane.currentLeg();
+            if (leg != null) {
+                // Route edits and save loading can leave the plane holding a separate Leg.
+                registerLane(lanes, airplane.flight().route(), leg);
+            }
+        }
+        for (var entry : lanes.entrySet()) {
+            Map<Route, List<Leg>> shared = entry.getValue();
+            double offset = -(shared.size() - 1) * ROUTE_LANE_SPACING / 2;
+            for (List<Leg> lane : shared.values()) {
+                for (Leg leg : lane) {
+                    leg.setLaneOffset(
+                            leg.start().equals(entry.getKey().start()) ? offset : -offset);
+                }
+                offset += ROUTE_LANE_SPACING;
+            }
+        }
+    }
+
+    private void registerRouteLanes(
+            Map<SharedLeg, Map<Route, List<Leg>>> lanes, List<Route> registeredRoutes) {
+        for (Route route : registeredRoutes) {
+            for (int i = 0; i < route.numLegs(); i++) {
+                registerLane(lanes, route, route.legAt(i));
+            }
+        }
+    }
+
+    private void registerLane(Map<SharedLeg, Map<Route, List<Leg>>> lanes, Route route, Leg leg) {
+        lanes.computeIfAbsent(new SharedLeg(leg), key -> new LinkedHashMap<>())
+                .computeIfAbsent(route, key -> new ArrayList<>())
+                .add(leg);
+    }
+
     void assignPlane(Route route) {
-        if (route != null) assignPlane(route, route.getFirst());
+        if (route != null) {
+            assignPlane(route, route.getFirst());
+        }
     }
 
     boolean assignPlane(Route route, Airport start) {
-        if (gameOver || freePlanes <= 0 || !routes.contains(route) || !route.contains(start)) return false;
+        if (gameOver || freePlanes <= 0 || !routes.contains(route) || !route.contains(start)) {
+            return false;
+        }
         airplanes.add(new Airplane(route, start));
         freePlanes--;
         buildAirportGraph();
@@ -220,7 +295,9 @@ final class GameState {
     }
 
     boolean requestPlaneRecall(Airplane airplane) {
-        if (!canRecallPlane(airplane)) return false;
+        if (!canRecallPlane(airplane)) {
+            return false;
+        }
         airplane.markForRemoval();
         return true;
     }
@@ -231,13 +308,15 @@ final class GameState {
 
     // doesn't actually unassign, just marks for advance to remove it at next landing
     private void requestRecall(Route route, boolean recallAll) {
-        if (route == null) return;
+        if (route == null) {
+            return;
+        }
 
         // genuine black magic
         airplanes.stream()
-            .filter(airplane -> airplane.onRoute(route) && !airplane.recalled())
-            .limit(recallAll ? airplanes.size() : 1)
-            .forEach(Airplane::markForRemoval);
+                .filter(airplane -> airplane.onRoute(route) && !airplane.recalled())
+                .limit(recallAll ? airplanes.size() : 1)
+                .forEach(Airplane::markForRemoval);
 
         // for my own future reference here is the old code
         //
@@ -269,7 +348,9 @@ final class GameState {
             boolean backward = false;
 
             for (Airplane airplane : airplanes) {
-                if (!airplane.onRoute(route)) continue;
+                if (!airplane.onRoute(route)) {
+                    continue;
+                }
 
                 if (!loop) {
                     forward = true;
@@ -282,18 +363,23 @@ final class GameState {
                 } else {
                     backward = true;
                 }
-
             }
 
-            if (!forward && !backward) continue;
+            if (!forward && !backward) {
+                continue;
+            }
 
             int stopCount = route.numStops();
             for (int i = 0; i < route.numLegs(); i++) {
                 Airport first = route.get(i);
                 Airport second = route.get((i + 1) % stopCount);
 
-                if (forward) addConnection(first, second);
-                if (backward) addConnection(second, first);
+                if (forward) {
+                    addConnection(first, second);
+                }
+                if (backward) {
+                    addConnection(second, first);
+                }
             }
         }
 
@@ -321,10 +407,8 @@ final class GameState {
     List<Airport> findItinerary(Airport origin, Airport destination) {
         // i can't believe some of these methods you find
         // they genuinely have methods for everything
-        return itineraryCache.computeIfAbsent(
-            new ItineraryKey(origin, destination),
-            key -> List.copyOf(searchItinerary(key.origin(), key.destination()))
-        );
+        return itineraryCache.computeIfAbsent(new ItineraryKey(origin, destination),
+                key -> List.copyOf(searchItinerary(key.origin(), key.destination())));
     }
 
     private List<Airport> searchItinerary(Airport start, Airport destination) {
@@ -341,7 +425,7 @@ final class GameState {
                 List<Airport> itinerary = new ArrayList<>();
                 // backtrack through previous to find path back
                 for (Airport stop = destination; stop != start; stop = visitedPaths.get(stop)) {
-                    itinerary.addFirst(stop);
+                    itinerary.add(0, stop);
                 }
                 return itinerary;
             }
@@ -372,13 +456,17 @@ final class GameState {
 
     private void spawnPassenger() {
         int airportCount = airports.size();
-        if (airportCount < 2) return;
+        if (airportCount < 2) {
+            return;
+        }
 
         int originIndex = random.nextInt(airportCount);
         int destinationIndex = random.nextInt(airportCount - 1);
 
         // to ensure origin and dest don't overlap
-        if (destinationIndex >= originIndex) destinationIndex++;
+        if (destinationIndex >= originIndex) {
+            destinationIndex++;
+        }
 
         Airport origin = airports.get(originIndex);
         Airport destination = airports.get(destinationIndex);

@@ -30,7 +30,9 @@ public class GamePanelTest {
     public void testPausedRoundAllowsEditsAndPlaneDragsBeforeReturningHome() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             GameState game = new GameState();
-            GamePanel panel = new GamePanel(game, new JLabel(), new JLabel(), new JLabel(), score -> {});
+            GamePanel panel =
+                    new GamePanel(game, new JLabel(), new JLabel(), new JLabel(), score -> {
+                    });
             try {
                 checkPausedRound(panel, game);
             } finally {
@@ -55,7 +57,7 @@ public class GamePanelTest {
         drag(panel, 200, 300, 400, 300);
         panel.advanceGame(0);
         panel.advanceGame(0.5);
-        Airplane first = game.airplanes().getFirst();
+        Airplane first = game.airplanes().get(0);
 
         assertTrue(panel.pauseRound());
         panel.advanceGame(20);
@@ -63,12 +65,13 @@ public class GamePanelTest {
         assertEquals(100, first.flight().distance(), 1e-9);
 
         drag(panel, 419, 300, 600, 300);
-        assertEquals(3, game.routes().getFirst().numStops());
+        assertEquals(3, game.routes().get(0).numStops());
         mouse(fleet, MouseEvent.MOUSE_PRESSED, 28, 28);
         mouse(fleet, MouseEvent.MOUSE_DRAGGED, 575 - fleet.getX(), 300 - fleet.getY());
         assertNotEquals(0, renderedOverlayPixel(preview, 575, 300) >>> 24);
         mouse(fleet, MouseEvent.MOUSE_RELEASED, 575 - fleet.getX(), 300 - fleet.getY());
-        assertSame(game.airports().getLast(), game.airplanes().getLast().getLastAirport());
+        assertSame(game.airports().get(game.airports().size() - 1),
+                game.airplanes().get(game.airplanes().size() - 1).getLastAirport());
         assertEquals(0, game.getFreePlanes());
         assertEquals(Color.GRAY.getRGB(), renderedOverlayPixel(fleet, 28, 9));
 
@@ -109,5 +112,4 @@ public class GamePanelTest {
             graphics.dispose();
         }
     }
-
 }

@@ -27,8 +27,8 @@ public final class Airport {
     private static final int INDICATOR_COLOR_STEPS = 21;
     private static final Color[] INTERPOLATE_COLORS = {Color.GREEN, Color.YELLOW, Color.RED};
 
-    public final double x;
-    public final double y;
+    private final double x;
+    private final double y;
 
     private Queue<Passenger> passengers;
 
@@ -39,7 +39,7 @@ public final class Airport {
         passengers = new ArrayDeque<>();
     }
 
-	public Point2D center() {
+    public Point2D center() {
         return new Point2D.Double(x, y);
     }
 
@@ -50,10 +50,8 @@ public final class Airport {
     }
 
     public void draw(Graphics2D g) {
-        Ellipse2D.Double circle = new Ellipse2D.Double(
-            x - RADIUS, y - RADIUS,
-            2 * RADIUS, 2 * RADIUS
-        );
+        Ellipse2D.Double circle =
+                new Ellipse2D.Double(x - RADIUS, y - RADIUS, 2 * RADIUS, 2 * RADIUS);
 
         // This is to draw a darker circle with a light fill color,
         // then make sure that graphics context is unchanged.
@@ -63,7 +61,7 @@ public final class Airport {
         try {
             g.setColor(getCapacityColor().brighter());
             g.fill(circle);
-            
+
             g.setColor(Color.BLACK);
             g.setStroke(new BasicStroke(2f));
             g.draw(circle);
@@ -72,7 +70,6 @@ public final class Airport {
             g.setStroke(oldStroke);
             g.setColor(oldColor);
         }
-
     }
 
     // thought it would be cool to make a color interpolation based indicator
@@ -101,7 +98,9 @@ public final class Airport {
 
     private void drawWaitingPassengers(Graphics2D g) {
         int count = passengers.size();
-        if (count == 0) return;
+        if (count == 0) {
+            return;
+        }
 
         Graphics2D textGraphics = (Graphics2D) g.create();
         try {
@@ -123,10 +122,9 @@ public final class Airport {
     }
 
     private Ellipse2D makeRemoveBack(Point2D center) {
-        return new Ellipse2D.Double(
-            center.getX() - REMOVE_BUTTON_RADIUS, center.getY() - REMOVE_BUTTON_RADIUS,
-            REMOVE_BUTTON_RADIUS * 2, REMOVE_BUTTON_RADIUS * 2
-        );
+        return new Ellipse2D.Double(center.getX() - REMOVE_BUTTON_RADIUS,
+                center.getY() - REMOVE_BUTTON_RADIUS, REMOVE_BUTTON_RADIUS * 2,
+                REMOVE_BUTTON_RADIUS * 2);
     }
 
     private Point2D getRemoveCenter() {
@@ -139,19 +137,11 @@ public final class Airport {
         double centerX = removeCenter.getX();
         double centerY = removeCenter.getY();
         Ellipse2D removeBack = makeRemoveBack(removeCenter);
-        Line2D toDownRight = new Line2D.Double(
-            centerX - 3, centerY - 3,
-            centerX + 3, centerY + 3
-        );
+        Line2D toDownRight = new Line2D.Double(centerX - 3, centerY - 3, centerX + 3, centerY + 3);
 
-        Line2D toUpLeft = new Line2D.Double(
-            centerX - 3, centerY + 3,
-            centerX + 3, centerY - 3
-        );
+        Line2D toUpLeft = new Line2D.Double(centerX - 3, centerY + 3, centerX + 3, centerY - 3);
 
-        BasicStroke xStroke = new BasicStroke(
-            2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND
-        );
+        BasicStroke xStroke = new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
 
         Color oldColor = g.getColor();
         Stroke oldStroke = g.getStroke();

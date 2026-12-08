@@ -27,13 +27,13 @@ public class Airplane {
     private static final double SEAT_ROW_SPACING = 5.0;
     private static final double SEAT_PAIR_SPACING = 4.5;
     private static final double FIRST_PASSENGER_DOT_X = (SEAT_ROWS - 1) * SEAT_ROW_SPACING / 2;
-    
+
     private final Route route;
     private final double speed;
 
     private Leg currentLeg;
     private Airport destination;
-    
+
     private double distanceOnLeg = 0;
     private int direction;
     private double waitSeconds = 0;
@@ -45,11 +45,11 @@ public class Airplane {
     private List<Passenger> passengers;
 
     record Flight(Route route, Airport lastAirport, Airport destination, int direction,
-                  double speed, double distance, double waitSeconds, boolean recalled) {}
+            double speed, double distance, double waitSeconds, boolean recalled) {}
 
     Flight flight() {
         return new Flight(route, lastAirport, destination, direction, speed,
-            grounded() ? 0 : distanceOnLeg, waitSeconds, recallRequested);
+                grounded() ? 0 : distanceOnLeg, waitSeconds, recallRequested);
     }
 
     List<Passenger> onboardPassengers() {
@@ -105,8 +105,8 @@ public class Airplane {
             doDeparture();
             return 0;
         }
-        
-        double length = currentLeg.length;
+
+        double length = currentLeg.length();
         distanceOnLeg += direction * elapsed * speed;
 
         boolean arrived = direction > 0 ? distanceOnLeg >= length : distanceOnLeg <= 0;
@@ -116,7 +116,9 @@ public class Airplane {
 
     private void doDeparture() {
         int lastAirportIndex = route.indexOf(lastAirport);
-        if (lastAirportIndex == -1) return;
+        if (lastAirportIndex == -1) {
+            return;
+        }
 
         Departure nextDeparture = route.getDeparture(lastAirport, direction);
 
@@ -124,7 +126,7 @@ public class Airplane {
         destination = nextDeparture.destination();
         direction = nextDeparture.direction();
 
-        distanceOnLeg = direction == 1 ? 0 : currentLeg.length;
+        distanceOnLeg = direction == 1 ? 0 : currentLeg.length();
 
         loadPassengers(destination);
     }
@@ -133,7 +135,7 @@ public class Airplane {
         lastAirport = destination;
         currentLeg = null;
         destination = null;
-        
+
         // locks plane to airport on arrival
         distanceOnLeg = direction > 0 ? lastLegLength : 0;
         waitSeconds = WAIT_DURATION;
@@ -170,17 +172,19 @@ public class Airplane {
         return currentLeg == null;
     }
 
+    Leg currentLeg() {
+        return currentLeg;
+    }
+
     private static Path2D createPlaneShape() {
         // should've just grabbed a plane asset
         // too much time went into making this
         double[][] points = {
-            {-2.2, -1.5}, {-2.25, -1.38}, {-2.8, -1.5},
-            {-2.75, -1.23}, {-2.33, -1}, {-2.38, -0.25},
-            {-3.7, -0.25}, {-3.63, 0.13}, {-2.38, 0.4},
-            {-2.33, 1}, {-2.075, 1.6}, {-1.82, 1},
-            {-1.77, 0.4}, {-0.52, 0.13}, {-0.45, -0.25},
-            {-1.77, -0.25}, {-1.82, -1}, {-1.4, -1.23},
-            {-1.35, -1.5}, {-1.9, -1.38}, {-1.95, -1.5}
+            {-2.2, -1.5}, {-2.25, -1.38}, {-2.8, -1.5}, {-2.75, -1.23},
+            {-2.33, -1}, {-2.38, -0.25}, {-3.7, -0.25}, {-3.63, 0.13}, {-2.38, 0.4}, {-2.33, 1},
+            {-2.075, 1.6}, {-1.82, 1}, {-1.77, 0.4}, {-0.52, 0.13}, {-0.45, -0.25},
+            {-1.77, -0.25}, {-1.82, -1}, {-1.4, -1.23}, {-1.35, -1.5}, {-1.9, -1.38},
+            {-1.95, -1.5}
         };
         double centerX = -2.075;
         double centerY = 0.05;
@@ -198,7 +202,9 @@ public class Airplane {
     }
 
     public void draw(Graphics2D g) {
-        if (grounded()) return;
+        if (grounded()) {
+            return;
+        }
 
         Graphics2D planeGraphics = (Graphics2D) g.create();
         try {
@@ -215,10 +221,11 @@ public class Airplane {
     }
 
     private AffineTransform flightTransform() {
-        Point2D midpoint = currentLeg.getPosition(distanceOnLeg);
+        Point2D midpoint = currentLeg.getDrawPosition(distanceOnLeg);
         Point2D legComp = currentLeg.getLengthComponents();
         double angle = Math.atan2(direction * legComp.getY(), direction * legComp.getX());
-        AffineTransform transform = AffineTransform.getTranslateInstance(midpoint.getX(), midpoint.getY());
+        AffineTransform transform =
+                AffineTransform.getTranslateInstance(midpoint.getX(), midpoint.getY());
         transform.rotate(angle);
         return transform;
     }
@@ -243,7 +250,9 @@ public class Airplane {
     }
 
     private void drawPassengers(Graphics2D g) {
-        if (passengers.isEmpty()) return;
+        if (passengers.isEmpty()) {
+            return;
+        }
 
         double radius = PASSENGER_DOT_DIAMETER / 2;
         Ellipse2D dot = new Ellipse2D.Double();
@@ -262,7 +271,7 @@ public class Airplane {
     public int getDirection() {
         return direction;
     }
-    
+
     public boolean canReturnToFleet() {
         return grounded() && (recalled() || !route.contains(lastAirport));
     }

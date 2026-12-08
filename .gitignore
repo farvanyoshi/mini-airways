@@ -9,3 +9,5 @@ target/
 
 # operating system files
 Thumbs.db
+
+*.zip

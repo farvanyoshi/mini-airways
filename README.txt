@@ -1,21 +1,20 @@
 Mini Airways
 ============
-
 A Mini Metro and Mini Airways inspired game, taken to the skies. This game was
 made for the final project of the CIS 1200 course at the University of the
 Pennsylvania.
 
+
 Game Overview
 -------------
-
 In this game, you act as the orchestrator of an airline network. You must manage
 airplanes and routes to complete passenger journeys and keep airports from
 overflowing.
 
+
 How to Play
 -----------
-
-Here’s a summary of the in-game How to Play instructions.
+Here’s the in-game How to Play instructions.
 
 The goal is simple: deliver as many passengers for as long as possible without
 any airports overcrowding. Passengers accumulate over time, and as the game goes
@@ -39,16 +38,15 @@ Here are the tools you get.
 - Saved games: Resume a paused round or load an .airmap file from Home.
   The CSV map picker starts a new round.
 
+
 The Four Design Concepts
 ------------------------
-
 As part of the homework project, we were supposed to implement four core
 concepts covered in the class. The four concepts I had originally chosen were 2D
 Arrays, Collections, File I/O, and JUnit testable components. However, I have
 replaced 2D Arrays with Complex Game Logic.
 
 1. Complex Game Logic
-
    I used a BFS (breadth-first search) algorithm to calculate Passenger
    itineraries through a graph representation of all Airport objects through
    any currently active Route the player has. So, any Route that has no
@@ -64,7 +62,6 @@ replaced 2D Arrays with Complex Game Logic.
    which route serves a connection needn’t invalidate a passenger’s trip.
 
 2. Collections
-
    The game uses ArrayList for collections it edits, including its airports,
    airplanes, and routes. An Airport stores any waiting
    Passenger in a Queue, which is instantiated as an ArrayDeque. A
@@ -77,7 +74,6 @@ replaced 2D Arrays with Complex Game Logic.
    duplicate connections. A separate map caches itineraries by airport pair.
 
 3. File I/O
-
    CSV files define new scenarios. Each airport row gives its normalized
    coordinates and opening time in seconds. The game reads the bundled
    files/default.csv or a custom map selected with JFileChooser.
@@ -99,7 +95,6 @@ replaced 2D Arrays with Complex Game Logic.
    Java’s built-in text I/O without a serialization library.
 
 4. JUnit Testable Component
-
    The logic of the game exists in a GameState that can be tested
    independently of the Swing interface. GamePanel handles the timer, mouse
    input, and drawing (I guess it would be the controller in the
@@ -112,27 +107,27 @@ replaced 2D Arrays with Complex Game Logic.
    is individual game objects being tested: Route, Airport, and
    Airplane.
 
+
 Changes From Proposal
 ---------------------
-
 I originally planned to use a 2D array to represent the map. I ended up storing
 airports in map coordinates and scaling and centering the map in the window.
-I went for Complex Game Logic, which I have
-explained before as being the Passenger routing and replanning system that
-works via BFS and updates dynamically on network changes. I also changed the
-File I/O a bit. As is visible in the commit history, the original File I/O
-implementation used JSON to load maps. Little did I know that JSON parsers are
-not in fact that simple, so I had Google's parser, Gson, as a dependency. I then
-read that code with outside dependencies wouldn't compile in Gradescope and
-foolishly didn't read the part saying that I could just email about this. So, I
-switched the file type to CSV, which is both simpler and more sensible here,
-seeing how little info there is to save. I think it was overall more beneficial,
-as I also got the experience of writing a simple parser by hand. CSV sets up
-new scenarios, and the separate .airmap format saves and resumes whole rounds.
+I went for Complex Game Logic, which I have explained before as being the 
+Passenger routing and replanning system that works via BFS and updates
+dynamically on network changes. I also changed the File I/O a bit. As is
+visible in the commit history, the original File I/O implementation used JSON
+to load maps. Little did I know that JSON parsers are not in fact that simple,
+so I had Google's parser, Gson, as a dependency. I then read that code with
+outside dependencies wouldn't compile in Gradescope and foolishly didn't
+read the part saying that I could just email about this. So, I switched the
+file type to CSV, which is both simpler and more sensible here, seeing how
+little info there is to save. I think it was overall more beneficial, as I
+also got the experience of writing a simple parser by hand. CSV sets up new
+scenarios, and the separate .airmap format saves and resumes whole rounds.
+
 
 Project layout
 --------------
-
 - src/main contains the Java game code.
 - src/test contains the JUnit tests.
 - files/ contains the bundled CSV map and other assets. Maven puts the CSV
