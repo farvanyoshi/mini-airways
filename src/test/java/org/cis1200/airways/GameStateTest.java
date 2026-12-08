@@ -19,6 +19,22 @@ public class GameStateTest {
     private static final MapDefinition TEST_MAP = new MapDefinition(List.of(A, B, C));
 
     @Test
+    public void testFleetGrowsAtMinuteMarksAndStopsAtSix() {
+        GameState game = new GameState();
+        game.startNewGame(new MapDefinition(List.of(A)));
+        game.advance(59.75);
+        assertEquals(2, game.getFreePlanes());
+        game.advance(0.25);
+        assertEquals(3, game.getFreePlanes());
+
+        game = GameState.restore(game.snapshot());
+        game.advance(180);
+        assertEquals(6, game.getFreePlanes());
+        game.advance(120);
+        assertEquals(6, game.getFreePlanes());
+    }
+
+    @Test
     public void testPassengerSpawning() {
         double[] elapsedTimes = {0, 60, 360, 720};
         double[] intervals = {3, 2.75, 1.5, 1.5};

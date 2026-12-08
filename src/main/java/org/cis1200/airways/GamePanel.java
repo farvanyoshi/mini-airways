@@ -18,8 +18,37 @@ public class GamePanel extends JPanel {
 
     private static final List<Color> ROUTE_COLORS =
             List.of(Color.YELLOW, Color.RED, Color.BLUE, Color.CYAN, Color.GREEN, Color.ORANGE);
+    private static final int ROUTE_SWATCH_SIZE = 24;
+    private static final int ROUTE_SWATCH_GAP = 8;
 
     private int currentColor;
+    private final JComponent routeColorStrip = new JComponent() {
+        @Override
+        public Dimension getPreferredSize() {
+            int width = ROUTE_COLORS.size() * (ROUTE_SWATCH_SIZE + ROUTE_SWATCH_GAP);
+            return new Dimension(width, ROUTE_SWATCH_SIZE + ROUTE_SWATCH_GAP);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D swatches = (Graphics2D) g.create();
+            try {
+                swatches.setRenderingHint(
+                        RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int x = ROUTE_SWATCH_GAP / 2;
+                int y = (getHeight() - ROUTE_SWATCH_SIZE) / 2;
+                for (Color color : ROUTE_COLORS) {
+                    swatches.setColor(routeColorInUse(color) ? color : mutedRouteColor(color));
+                    swatches.fillOval(x, y, ROUTE_SWATCH_SIZE, ROUTE_SWATCH_SIZE);
+                    swatches.setColor(Color.DARK_GRAY);
+                    swatches.drawOval(x, y, ROUTE_SWATCH_SIZE, ROUTE_SWATCH_SIZE);
+                    x += ROUTE_SWATCH_SIZE + ROUTE_SWATCH_GAP;
+                }
+            } finally {
+                swatches.dispose();
+            }
+        }
+    };
 
     private Airport pressedAirport;
 
@@ -154,8 +183,10 @@ public class GamePanel extends JPanel {
                 // for making new route
                 Airport airport = airportAt(mapPoint);
                 if (airport != null) {
-                    pressedAirport = airport;
-                    clickEnd = mapPoint;
+                    if (availableRouteColor() != null) {
+                        pressedAirport = airport;
+                        clickEnd = mapPoint;
+                    }
                     return;
                 }
 
@@ -209,6 +240,7 @@ public class GamePanel extends JPanel {
                             && pressedRemove.inRemove(mapPoint)) {
                         if (game.removeStop(selectedRoute, pressedRemove)) {
                             selectedRoute = null;
+                            routeColorStrip.repaint();
                         }
                     }
                     pressedRemove = null;
@@ -289,6 +321,7 @@ public class GamePanel extends JPanel {
 
     public void startNewGame(MapDefinition map) {
         game.startNewGame(map);
+        currentColor = 0;
         startRoundView();
     }
 
@@ -325,9 +358,14 @@ public class GamePanel extends JPanel {
     private void updateHud() {
         freePlanesLabel.setText("Free planes: " + game.getFreePlanes());
         passengersDeliveredLabel.setText("Passengers delivered: " + game.getCompletedJourneys());
+        routeColorStrip.repaint();
         if (fleetButton != null) {
             fleetButton.repaint();
         }
+    }
+
+    JComponent getRouteColorStrip() {
+        return routeColorStrip;
     }
 
     JButton createFleetButton() {
@@ -548,7 +586,12 @@ public class GamePanel extends JPanel {
             return null;
         }
 
-        Route route = createRoute(List.of(pressedAirport, airport));
+        Color color = availableRouteColor();
+        if (color == null) {
+            return null;
+        }
+        Route route = new Route(List.of(pressedAirport, airport), color);
+        currentColor = (ROUTE_COLORS.indexOf(color) + 1) % ROUTE_COLORS.size();
         game.addRoute(route);
         updateHud();
         return route;
@@ -563,11 +606,26 @@ public class GamePanel extends JPanel {
         game.requestRecall(selectedRoute);
     }
 
-    private Route createRoute(List<Airport> stops) {
-        Color color = ROUTE_COLORS.get(currentColor);
-        Route route = new Route(stops, color);
-        currentColor = (currentColor + 1) % ROUTE_COLORS.size();
-        return route;
+    private Color availableRouteColor() {
+        if (game.routes().size() >= ROUTE_COLORS.size()) {
+            return null;
+        }
+        for (int i = 0; i < ROUTE_COLORS.size(); i++) {
+            Color color = ROUTE_COLORS.get((currentColor + i) % ROUTE_COLORS.size());
+            if (!routeColorInUse(color)) {
+                return color;
+            }
+        }
+        return null;
+    }
+
+    private boolean routeColorInUse(Color color) {
+        return game.routes().stream().anyMatch(route -> route.getColor().equals(color));
+    }
+
+    private Color mutedRouteColor(Color color) {
+        return new Color((color.getRed() + 3 * 190) / 4, (color.getGreen() + 3 * 190) / 4,
+                (color.getBlue() + 3 * 190) / 4);
     }
 
     @Override
@@ -624,7 +682,7 @@ public class GamePanel extends JPanel {
                 Leg preview = new Leg(pressedAirport.center(), clickEnd);
                 g2d.setColor(Color.BLACK);
                 preview.outline(g2d);
-                g2d.setColor(draggedEndpoint == null ? ROUTE_COLORS.get(currentColor)
+                g2d.setColor(draggedEndpoint == null ? availableRouteColor()
                                                      : selectedRoute.getColor());
                 preview.draw(g2d);
             }

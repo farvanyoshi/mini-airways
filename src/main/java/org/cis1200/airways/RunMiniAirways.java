@@ -335,6 +335,7 @@ public class RunMiniAirways implements Runnable {
         final JButton fleetPlane = gamePanel.createFleetButton();
         fleetPlane.setPreferredSize(new Dimension(HUD_BUTTON_SIZE, HUD_BUTTON_SIZE));
         fleet.add(fleetPlane);
+        final JComponent routeColors = gamePanel.getRouteColorStrip();
         final JComponent planeDragPreview = gamePanel.getPlaneDragPreview();
 
         sizeButton(pause, 104, HUD_BUTTON_SIZE, 1.0);
@@ -371,6 +372,14 @@ public class RunMiniAirways implements Runnable {
                 final Dimension fleetSize = fleet.getPreferredSize();
                 fleet.setBounds((getWidth() - fleetSize.width) / 2,
                         getHeight() - fleetSize.height - 16, fleetSize.width, fleetSize.height);
+
+                final Dimension colorsSize = routeColors.getPreferredSize();
+                int colorsX = getWidth() - colorsSize.width - 16;
+                int colorsY = getHeight() - colorsSize.height - 16;
+                if (colorsX < fleet.getX() + fleet.getWidth()) {
+                    colorsY = fleet.getY() - colorsSize.height - 8;
+                }
+                routeColors.setBounds(colorsX, colorsY, colorsSize.width, colorsSize.height);
             }
         };
 
@@ -378,6 +387,7 @@ public class RunMiniAirways implements Runnable {
         layers.add(gameInfo, JLayeredPane.PALETTE_LAYER);
         layers.add(pauseControl, JLayeredPane.PALETTE_LAYER);
         layers.add(fleet, JLayeredPane.PALETTE_LAYER);
+        layers.add(routeColors, JLayeredPane.PALETTE_LAYER);
         layers.add(pauseMenu, JLayeredPane.MODAL_LAYER);
         layers.add(planeDragPreview, JLayeredPane.DRAG_LAYER);
 
@@ -455,6 +465,7 @@ public class RunMiniAirways implements Runnable {
                 - You can make loops! Planes on looping routes only fly in one direction, \
             instead of flipping at endpoints.
             - Fleet: A new route gets a plane automatically if one is free.
+                - Earn one extra plane each minute for the first four minutes.
                 - Drag the plane button at the bottom onto a route to add a plane at the nearest \
             stop.
                 - Drag a flying plane back onto the fleet button to recall it after landing.
@@ -462,6 +473,8 @@ public class RunMiniAirways implements Runnable {
             - Pause: Stop the clock while you edit routes or drag planes. Use the side panel to \
             resume, save, or go home.
             - Saved games: Resume a paused round or load an .airmap file from the home screen.
+            - Route colors: Bright dots show routes in use. Muted dots show available colors.
+              You can have up to six routes at once.
             """;
 
         Dimension window = frame.getContentPane().getSize();

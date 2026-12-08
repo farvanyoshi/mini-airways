@@ -25,6 +25,7 @@ final class GameState {
     private static final double MIN_SPAWN_INTERVAL = 1.5;
     private static final double SPAWN_INTERVAL_STEP = 0.25;
     private static final double SECONDS_PER_MINUTE = 60;
+    private static final int MAX_PLANE_AWARDS = 4;
     private static final int MIN_SPAWN = 1;
     private static final int MAX_SPAWN = 3;
     private static final int STARTING_PLANES = 2;
@@ -141,7 +142,9 @@ final class GameState {
         }
 
         spawnTimer += elapsed;
+        int previousAwards = planeAwardsAt(gameElapsed);
         gameElapsed += elapsed;
+        freePlanes += planeAwardsAt(gameElapsed) - previousAwards;
         openDueAirports();
         spawnDuePassengers();
 
@@ -193,6 +196,10 @@ final class GameState {
         double lastSpawnTime = Math.max(0, gameElapsed - spawnTimer);
         double minutes = Math.floor(lastSpawnTime / SECONDS_PER_MINUTE);
         return Math.max(MIN_SPAWN_INTERVAL, INITIAL_SPAWN_INTERVAL - minutes * SPAWN_INTERVAL_STEP);
+    }
+
+    private int planeAwardsAt(double elapsed) {
+        return Math.min(MAX_PLANE_AWARDS, (int) (elapsed / SECONDS_PER_MINUTE));
     }
 
     void addRoute(Route route) {

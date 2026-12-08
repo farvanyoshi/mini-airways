@@ -27,6 +27,40 @@ public class GamePanelTest {
     private static final MapDefinition TEST_MAP = new MapDefinition(List.of(A, B, C));
 
     @Test
+    public void testRouteColorsDimWhenFreeAndPreventASeventhRoute() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            GameState game = new GameState();
+            GamePanel panel = new GamePanel(game, new JLabel(), new JLabel(), new JLabel(),
+                    score -> {
+                    });
+            try {
+                panel.setSize(800, 600);
+                panel.startNewGame(TEST_MAP);
+                JComponent colors = panel.getRouteColorStrip();
+                colors.setSize(colors.getPreferredSize());
+                int unusedYellow = renderedOverlayPixel(colors, 16, 16);
+                drag(panel, 200, 300, 400, 300);
+                assertEquals(Color.YELLOW.getRGB(), renderedOverlayPixel(colors, 16, 16));
+                for (Color color : List.of(Color.RED, Color.BLUE, Color.CYAN, Color.GREEN,
+                             Color.ORANGE)) {
+                    game.addRoute(new Route(game.airports().subList(0, 2), color));
+                }
+                drag(panel, 600, 300, 400, 300);
+                assertEquals(6, game.routes().size());
+
+                Route first = game.routes().get(0);
+                game.removeStop(first, first.getFirst());
+                assertEquals(unusedYellow, renderedOverlayPixel(colors, 16, 16));
+                drag(panel, 600, 300, 400, 300);
+                assertEquals(6, game.routes().size());
+                assertEquals(Color.YELLOW, game.routes().get(5).getColor());
+            } finally {
+                panel.stopGame();
+            }
+        });
+    }
+
+    @Test
     public void testPausedRoundAllowsEditsAndPlaneDragsBeforeReturningHome() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             GameState game = new GameState();

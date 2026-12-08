@@ -29,10 +29,13 @@ Here are the tools you get.
    - You can make loops! Planes on looping routes only fly in one direction,
      instead of flipping at endpoints.
 - Fleet: A new route gets a plane automatically if one is free.
+   - Earn one extra plane each minute for the first four minutes.
    - Drag the plane button at the bottom onto a route to add a plane at the
      nearest stop.
    - Drag a flying plane back onto the fleet button to recall it after landing.
    - A gray fleet button has no free planes, but can still accept recalls.
+- Route colors: The bottom-right dots are bright for routes in use and muted
+  for available colors. You can have up to six routes at once.
 - Pause: Freeze the clock while you edit routes or drag planes. Use the panel on
   the right to resume, save an .airmap file, or go home.
 - Saved games: Resume a paused round or load an .airmap file from Home.
