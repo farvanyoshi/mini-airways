@@ -7,6 +7,7 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.WindowEvent;
@@ -32,6 +33,8 @@ import javax.swing.JLabel;
 import javax.swing.JLayeredPane;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
@@ -54,6 +57,7 @@ public class RunMiniAirways implements Runnable {
     private static final float SCORE_FONT_SIZE = 24f;
     private static final float HUD_TEXT_FONT_SIZE = 24f;
     private static final float HUD_ICON_FONT_SIZE = 26f;
+    private static final float INSTRUCTIONS_FONT_SIZE = 20f;
 
     public void run() {
         final JFrame frame = new JFrame("Top Level Frame");
@@ -274,9 +278,7 @@ public class RunMiniAirways implements Runnable {
                 int height = cards.getHeight();
                 int width = cards.getWidth();
 
-                double fit = Math.min(
-                        width / (double) REFERENCE_WIDTH, height / (double) REFERENCE_HEIGHT);
-                double ratio = Math.max(0.85, Math.min(1.25, fit));
+                double ratio = uiScale(width, height);
 
                 sizeButton(play, HOME_BUTTON_WIDTH, HOME_BUTTON_HEIGHT, ratio);
                 sizeButton(instructionButton, HOME_BUTTON_WIDTH, HOME_BUTTON_HEIGHT, ratio);
@@ -461,8 +463,28 @@ public class RunMiniAirways implements Runnable {
             - Saved games: Resume a paused round or load an .airmap file from the home screen.
             """;
 
+        Dimension window = frame.getContentPane().getSize();
+        double scale = uiScale(window.width, window.height);
+        JTextArea text = new JTextArea(instructions);
+        text.setFont(new JLabel().getFont().deriveFont(INSTRUCTIONS_FONT_SIZE * (float) scale));
+        text.setEditable(false);
+        text.setLineWrap(true);
+        text.setWrapStyleWord(true);
+        text.setMargin(new Insets(12, 14, 12, 14));
+        text.setCaretPosition(0);
+
+        JScrollPane scroll = new JScrollPane(text);
+        scroll.setPreferredSize(new Dimension(
+                (int) Math.min(720 * scale, window.width * 0.78),
+                (int) Math.min(430 * scale, window.height * 0.68)));
         JOptionPane.showMessageDialog(
-                frame, instructions, "How to Play", JOptionPane.INFORMATION_MESSAGE);
+                frame, scroll, "How to Play", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private double uiScale(int width, int height) {
+        double fit = Math.min(
+                width / (double) REFERENCE_WIDTH, height / (double) REFERENCE_HEIGHT);
+        return Math.max(0.85, Math.min(1.25, fit));
     }
 
     // stupid functional thing won't work unless i add this guy
