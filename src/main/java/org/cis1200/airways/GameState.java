@@ -21,7 +21,10 @@ final class GameState {
     static final int MAP_HEIGHT = 900;
     private static final double ROUTE_LANE_SPACING = 12;
 
-    static final double SPAWN_INTERVAL = 3;
+    static final double INITIAL_SPAWN_INTERVAL = 3;
+    private static final double MIN_SPAWN_INTERVAL = 1.5;
+    private static final double SPAWN_INTERVAL_STEP = 0.25;
+    private static final double SECONDS_PER_MINUTE = 60;
     private static final int MIN_SPAWN = 1;
     private static final int MAX_SPAWN = 3;
     private static final int STARTING_PLANES = 2;
@@ -140,13 +143,7 @@ final class GameState {
         spawnTimer += elapsed;
         gameElapsed += elapsed;
         openDueAirports();
-        while (spawnTimer >= SPAWN_INTERVAL) {
-            spawnTimer -= SPAWN_INTERVAL;
-            int numSpawned = random.nextInt(MIN_SPAWN, MAX_SPAWN + 1);
-            for (int i = 0; i < numSpawned; i++) {
-                spawnPassenger();
-            }
-        }
+        spawnDuePassengers();
 
         // using explicit iterator bc for-each would throw ConcurrentModificationException
         // and regular for loop would have to account for changing final index
@@ -177,6 +174,25 @@ final class GameState {
         }
 
         gameOver = airports.stream().anyMatch(Airport::overflowed);
+    }
+
+    private void spawnDuePassengers() {
+        double interval = nextSpawnInterval();
+        while (spawnTimer >= interval) {
+            spawnTimer -= interval;
+            int numSpawned = random.nextInt(MIN_SPAWN, MAX_SPAWN + 1);
+            for (int i = 0; i < numSpawned; i++) {
+                spawnPassenger();
+            }
+            interval = nextSpawnInterval();
+        }
+    }
+
+    private double nextSpawnInterval() {
+        // The last batch starts the next countdown, even if a tick covers several batches.
+        double lastSpawnTime = Math.max(0, gameElapsed - spawnTimer);
+        double minutes = Math.floor(lastSpawnTime / SECONDS_PER_MINUTE);
+        return Math.max(MIN_SPAWN_INTERVAL, INITIAL_SPAWN_INTERVAL - minutes * SPAWN_INTERVAL_STEP);
     }
 
     void addRoute(Route route) {

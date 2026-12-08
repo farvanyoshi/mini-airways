@@ -57,7 +57,7 @@ public class RunMiniAirways implements Runnable {
     private static final float SCORE_FONT_SIZE = 24f;
     private static final float HUD_TEXT_FONT_SIZE = 24f;
     private static final float HUD_ICON_FONT_SIZE = 26f;
-    private static final float INSTRUCTIONS_FONT_SIZE = 20f;
+    private static final float INSTRUCTIONS_FONT_SIZE = 18f;
 
     public void run() {
         final JFrame frame = new JFrame("Top Level Frame");
@@ -445,6 +445,7 @@ public class RunMiniAirways implements Runnable {
             The goal is simple: deliver as many passengers for as long as possible without any \
             airports overcrowding.
             Passengers accumulate over time, and as the game goes on, new airports will also appear.
+            Passengers arrive more frequently as the round goes on.
             You have a limited number of planes to allocate across your routes, so use them wisely!
 
             Here are the tools you get.

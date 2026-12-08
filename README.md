@@ -16,8 +16,8 @@ Here’s a summary of the in-game **How to Play** instructions.
 
 The goal is simple: deliver as many passengers for as long as possible without
 any airports overcrowding. Passengers accumulate over time, and as the game goes
-on, new airports will also appear. You have a limited number of planes to
-allocate across your routes, so use them wisely!
+on, new airports appear and passengers arrive more often. You have a limited
+number of planes to allocate across your routes, so use them wisely!
 
 Here are the tools you get.
 

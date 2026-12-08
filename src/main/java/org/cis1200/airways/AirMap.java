@@ -223,7 +223,8 @@ final class AirMap {
         }
         int score = state.nonnegative(2, "score");
         int freePlanes = state.nonnegative(3, "free planes");
-        double spawnTimer = state.number(4, "spawn timer", Math.nextDown(GameState.SPAWN_INTERVAL));
+        double spawnTimer =
+                state.number(4, "spawn timer", Math.nextDown(GameState.INITIAL_SPAWN_INTERVAL));
         int nextColor = state.nonnegative(5, "next route color");
 
         Map<Integer, Airport> airports = new TreeMap<>();

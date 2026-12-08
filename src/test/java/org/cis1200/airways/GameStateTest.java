@@ -20,22 +20,29 @@ public class GameStateTest {
 
     @Test
     public void testPassengerSpawning() {
-        GameState game = new GameState();
-        game.startNewGame(TEST_MAP);
-
-        game.advance(2.75);
-        for (Airport origin : game.airports()) {
-            assertTrue(origin.waitingPassengers().isEmpty());
-        }
-        game.advance(0.25);
-        int count = 0;
-        for (Airport origin : game.airports()) {
-            for (Passenger passenger : origin.waitingPassengers()) {
-                assertNotSame(origin, passenger.getDestination());
-                count++;
+        double[] elapsedTimes = {0, 60, 360, 720};
+        double[] intervals = {3, 2.75, 1.5, 1.5};
+        for (int i = 0; i < elapsedTimes.length; i++) {
+            // Start with an empty queue at each phase of the round.
+            GameState game = new GameState();
+            game.startNewGame(TEST_MAP);
+            GameState.Snapshot start = game.snapshot();
+            game = GameState.restore(new GameState.Snapshot(start.airports(), List.of(), List.of(),
+                    List.of(), List.of(), start.freePlanes(), 0, elapsedTimes[i], 0));
+            game.advance(intervals[i] - 0.25);
+            for (Airport origin : game.airports()) {
+                assertTrue(origin.waitingPassengers().isEmpty());
             }
+            game.advance(0.25);
+            int count = 0;
+            for (Airport origin : game.airports()) {
+                for (Passenger passenger : origin.waitingPassengers()) {
+                    assertNotSame(origin, passenger.getDestination());
+                    count++;
+                }
+            }
+            assertTrue(count >= 1 && count <= 3);
         }
-        assertTrue(count >= 1 && count <= 3);
     }
 
     @Test

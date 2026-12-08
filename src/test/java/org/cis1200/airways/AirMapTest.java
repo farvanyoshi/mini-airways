@@ -32,7 +32,7 @@ public class AirMapTest {
                 new Airplane.Flight(route, a, null, 1, 200, 0, 0.75, false), List.of());
         GameState game = GameState.restore(
                 new GameState.Snapshot(List.of(a, b, c, d), List.of(flying, parked), List.of(route),
-                        List.of(), List.of(new AirportSpec(0.9, 0.65, 9)), 0, 7, 8, 2.25));
+                        List.of(), List.of(new AirportSpec(0.9, 0.65, 69)), 0, 7, 68, 2));
 
         Path save = directory.resolve("round.airmap");
         AirMap.write(save, new AirMap.SavedGame(game.snapshot(), 4));
