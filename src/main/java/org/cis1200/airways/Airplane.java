@@ -2,12 +2,11 @@ package org.cis1200.airways;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
-import java.awt.Font;
-import java.awt.FontMetrics;
 import java.awt.Graphics2D;
-import java.awt.Stroke;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
-import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,9 +17,16 @@ public class Airplane {
     // all the defaults
     private static final double DEFAULT_SPEED = 200;
 
-    private static final double HALF_SIZE = 14;
+    private static final Path2D PLANE_SHAPE = createPlaneShape();
+
     private static final double WAIT_DURATION = 1.0;
-    static final int CAPACITY = 12;
+    private static final int SEATS_PER_ROW = 2;
+    private static final int SEAT_ROWS = 5;
+    static final int CAPACITY = SEATS_PER_ROW * SEAT_ROWS;
+    private static final double PASSENGER_DOT_DIAMETER = 3.0;
+    private static final double SEAT_ROW_SPACING = 5.0;
+    private static final double SEAT_PAIR_SPACING = 4.5;
+    private static final double FIRST_PASSENGER_DOT_X = (SEAT_ROWS - 1) * SEAT_ROW_SPACING / 2;
     
     private final Route route;
     private final double speed;
@@ -37,6 +43,35 @@ public class Airplane {
     private boolean recallRequested;
 
     private List<Passenger> passengers;
+
+    record Flight(Route route, Airport lastAirport, Airport destination, int direction,
+                  double speed, double distance, double waitSeconds, boolean recalled) {}
+
+    Flight flight() {
+        return new Flight(route, lastAirport, destination, direction, speed,
+            grounded() ? 0 : distanceOnLeg, waitSeconds, recallRequested);
+    }
+
+    List<Passenger> onboardPassengers() {
+        return List.copyOf(passengers);
+    }
+
+    static Airplane restore(Flight saved, List<Passenger> passengers) {
+        Airplane airplane = new Airplane(saved.route(), saved.lastAirport(), saved.speed());
+        airplane.direction = saved.direction();
+        airplane.destination = saved.destination();
+        airplane.distanceOnLeg = saved.distance();
+        airplane.waitSeconds = saved.waitSeconds();
+        airplane.recallRequested = saved.recalled();
+        airplane.passengers.addAll(passengers);
+        if (saved.destination() != null) {
+            // The route may have changed since this plane took off.
+            Point2D from = saved.lastAirport().center();
+            Point2D to = saved.destination().center();
+            airplane.currentLeg = saved.direction() > 0 ? new Leg(from, to) : new Leg(to, from);
+        }
+        return airplane;
+    }
 
     public Airplane(Route route, Airport start, double speed) {
         this.route = route;
@@ -135,56 +170,92 @@ public class Airplane {
         return currentLeg == null;
     }
 
-    public void draw(Graphics2D g) {
-        if (grounded()) return;
-        Point2D midpoint = currentLeg == null ? lastAirport.center() : currentLeg.getPosition(distanceOnLeg);
-        Rectangle2D rect = new Rectangle2D.Double(
-            midpoint.getX() - HALF_SIZE, midpoint.getY() - HALF_SIZE,
-            2 * HALF_SIZE, 2 * HALF_SIZE
-        );
+    private static Path2D createPlaneShape() {
+        // should've just grabbed a plane asset
+        // too much time went into making this
+        double[][] points = {
+            {-2.2, -1.5}, {-2.25, -1.38}, {-2.8, -1.5},
+            {-2.75, -1.23}, {-2.33, -1}, {-2.38, -0.25},
+            {-3.7, -0.25}, {-3.63, 0.13}, {-2.38, 0.4},
+            {-2.33, 1}, {-2.075, 1.6}, {-1.82, 1},
+            {-1.77, 0.4}, {-0.52, 0.13}, {-0.45, -0.25},
+            {-1.77, -0.25}, {-1.82, -1}, {-1.4, -1.23},
+            {-1.35, -1.5}, {-1.9, -1.38}, {-1.95, -1.5}
+        };
+        double centerX = -2.075;
+        double centerY = 0.05;
+        double scale = 16;
 
-        // This is to draw a darker circle with a light fill color,
-        // then make sure that graphics context is unchanged.
-        // just felt like doing ts
-        Stroke oldStroke = g.getStroke();
-        Color oldColor = g.getColor();
-        try {
-            g.setColor(Color.LIGHT_GRAY);
-            g.fill(rect);
-
-            g.setColor(Color.BLACK);
-            g.setStroke(new BasicStroke(2f));
-            g.draw(rect);
-        } finally {
-            g.setStroke(oldStroke);
-            g.setColor(oldColor);
+        Path2D plane = new Path2D.Double();
+        // Sketch up becomes screen right, and sketch right becomes screen down.
+        plane.moveTo((points[0][1] - centerY) * scale, (points[0][0] - centerX) * scale);
+        for (int i = 1; i < points.length; i++) {
+            double[] point = points[i];
+            plane.lineTo((point[1] - centerY) * scale, (point[0] - centerX) * scale);
         }
-
-        drawPassengers(g, midpoint);
+        plane.closePath();
+        return plane;
     }
 
-    private void drawPassengers(Graphics2D g, Point2D planeCenter) {
-        int count = passengers.size();
-        double x = planeCenter.getX();
-        double y = planeCenter.getY();
+    public void draw(Graphics2D g) {
+        if (grounded()) return;
 
-        if (count == 0) return;
-        Graphics2D textGraphics = (Graphics2D) g.create();
+        Graphics2D planeGraphics = (Graphics2D) g.create();
         try {
-            textGraphics.setFont(g.getFont().deriveFont(Font.BOLD, 16f));
-            textGraphics.setColor(Color.BLACK);
-
-            String text = Integer.toString(count);
-            FontMetrics metrics = textGraphics.getFontMetrics();
-
-            // who decided to make the point used for rendering completely arbitrary
-            // for every single thing
-            float leftEdge = (float) (x - metrics.stringWidth(text) / 2.0);
-            float baseline = (float) (y + (metrics.getAscent() - metrics.getDescent()) / 2.0);
-
-            textGraphics.drawString(text, leftEdge, baseline);
+            planeGraphics.transform(flightTransform());
+            drawSilhouette(planeGraphics);
+            drawPassengers(planeGraphics);
         } finally {
-            textGraphics.dispose();
+            planeGraphics.dispose();
+        }
+    }
+
+    boolean contains(Point2D point) {
+        return !grounded() && flightTransform().createTransformedShape(PLANE_SHAPE).contains(point);
+    }
+
+    private AffineTransform flightTransform() {
+        Point2D midpoint = currentLeg.getPosition(distanceOnLeg);
+        Point2D legComp = currentLeg.getLengthComponents();
+        double angle = Math.atan2(direction * legComp.getY(), direction * legComp.getX());
+        AffineTransform transform = AffineTransform.getTranslateInstance(midpoint.getX(), midpoint.getY());
+        transform.rotate(angle);
+        return transform;
+    }
+
+    static void drawIcon(Graphics2D g, double x, double y, double scale) {
+        Graphics2D icon = (Graphics2D) g.create();
+        try {
+            icon.translate(x, y);
+            icon.scale(scale, scale);
+            drawSilhouette(icon);
+        } finally {
+            icon.dispose();
+        }
+    }
+
+    private static void drawSilhouette(Graphics2D g) {
+        g.setColor(Color.WHITE);
+        g.fill(PLANE_SHAPE);
+        g.setColor(Color.BLACK);
+        g.setStroke(new BasicStroke(1.5f));
+        g.draw(PLANE_SHAPE);
+    }
+
+    private void drawPassengers(Graphics2D g) {
+        if (passengers.isEmpty()) return;
+
+        double radius = PASSENGER_DOT_DIAMETER / 2;
+        Ellipse2D dot = new Ellipse2D.Double();
+        for (int i = 0; i < passengers.size(); i++) {
+            int row = i / SEATS_PER_ROW;
+            int seat = i % SEATS_PER_ROW;
+            double x = FIRST_PASSENGER_DOT_X - row * SEAT_ROW_SPACING;
+            double y = (seat - 0.5) * SEAT_PAIR_SPACING;
+
+            // didn't know i can just move shapes around like this
+            dot.setFrame(x - radius, y - radius, PASSENGER_DOT_DIAMETER, PASSENGER_DOT_DIAMETER);
+            g.fill(dot);
         }
     }
 

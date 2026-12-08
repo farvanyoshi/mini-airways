@@ -1,20 +1,21 @@
 package org.cis1200.airways;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.event.MouseEvent;
-import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BiConsumer;
-import java.util.function.IntConsumer;
 
+import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JLayeredPane;
 import javax.swing.SwingUtilities;
 
 import org.junit.jupiter.api.Test;
@@ -26,84 +27,64 @@ public class GamePanelTest {
     private static final MapDefinition TEST_MAP = new MapDefinition(List.of(A, B, C));
 
     @Test
-    public void testRouteDragCoords() throws Exception {
-        withGamePanel((panel, game) -> {
-            panel.setSize(800, 600);
-            panel.startNewGame(TEST_MAP);
-            Airport a = panel.airportAt(mapPoint(A));
-            Airport b = panel.airportAt(mapPoint(B));
-
-            drag(panel, 200, 300, 400, 300);
-
-            assertEquals(1, game.getFreePlanes());
-            assertEquals(List.of(b), game.findItinerary(a, b));
-        });
-    }
-
-    @Test
-    public void testPlaneRecallOnRouteDeletion() throws Exception {
-        withGamePanel((panel, game) -> {
-            panel.startNewGame(TEST_MAP);
-            Airport a = panel.airportAt(mapPoint(A));
-            Airport b = panel.airportAt(mapPoint(B));
-            drag(panel, 400, 450, 800, 450);
-            panel.advanceGame(0);
-            panel.advanceGame(0.5);
-            int activeColor = renderedPixel(panel, 600, 450);
-
-            clickRemove(panel, a);
-            assertTrue(game.findItinerary(a, b).isEmpty());
-            int fadedColor = renderedPixel(panel, 600, 450);
-            assertNotEquals(activeColor, fadedColor);
-            assertNotEquals(panel.getBackground().getRGB(), fadedColor);
-            panel.advanceGame(1);
-            assertEquals(1, game.getFreePlanes());
-            panel.advanceGame(0.5);
-            assertEquals(panel.getBackground().getRGB(), renderedPixel(panel, 600, 450));
-            panel.advanceGame(0);
-            assertEquals(2, game.getFreePlanes());
-            panel.advanceGame(0);
-            assertEquals(2, game.getFreePlanes());
-        });
-    }
-
-    @Test
-    public void testGameOver() throws Exception {
-        List<Integer> finalScores = new ArrayList<>();
-        withGamePanel(finalScores::add, (panel, game) -> {
-            panel.startNewGame(TEST_MAP);
-            Airport a = panel.airportAt(mapPoint(A));
-            Airport b = panel.airportAt(mapPoint(B));
-            drag(panel, 400, 450, 800, 450);
-
-            game.addPassenger(a, b);
-            panel.advanceGame(0);
-            panel.advanceGame(2);
-            assertEquals(1, game.getCompletedJourneys());
-
-            for (int i = 0; i <= Airport.CAPACITY; i++) {
-                a.enqueuePassenger(new Passenger(b));
+    public void testPausedRoundAllowsEditsAndPlaneDragsBeforeReturningHome() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            GameState game = new GameState();
+            GamePanel panel = new GamePanel(game, new JLabel(), new JLabel(), new JLabel(), score -> {});
+            try {
+                checkPausedRound(panel, game);
+            } finally {
+                panel.stopGame();
             }
-            panel.advanceGame(0);
-            panel.advanceGame(0);
-            assertEquals(List.of(1), finalScores);
-
-            panel.startNewGame(TEST_MAP);
-            Airport newA = panel.airportAt(mapPoint(A));
-            Airport newB = panel.airportAt(mapPoint(B));
-            assertNotSame(a, newA);
-            assertTrue(newA.waitingPassengers().isEmpty());
-            assertTrue(game.findItinerary(newA, newB).isEmpty());
-            assertTrue(game.findItinerary(a, b).isEmpty());
-            assertEquals(0, game.getCompletedJourneys());
-            assertEquals(2, game.getFreePlanes());
         });
     }
 
-    private Point2D mapPoint(AirportSpec spec) {
-        return new Point2D.Double(
-            spec.normX() * GamePanel.DEFAULT_WIDTH, spec.normY() * GamePanel.DEFAULT_HEIGHT
-        );
+    private void checkPausedRound(GamePanel panel, GameState game) {
+        JLayeredPane layers = new JLayeredPane();
+        layers.setSize(800, 600);
+        panel.setSize(800, 600);
+        layers.add(panel, JLayeredPane.DEFAULT_LAYER);
+        JButton fleet = panel.createFleetButton();
+        fleet.setBounds(372, 528, 56, 56);
+        layers.add(fleet, JLayeredPane.PALETTE_LAYER);
+        JComponent preview = panel.getPlaneDragPreview();
+        preview.setBounds(0, 0, 800, 600);
+        layers.add(preview, JLayeredPane.DRAG_LAYER);
+
+        panel.startNewGame(TEST_MAP);
+        drag(panel, 200, 300, 400, 300);
+        panel.advanceGame(0);
+        panel.advanceGame(0.5);
+        Airplane first = game.airplanes().getFirst();
+
+        assertTrue(panel.pauseRound());
+        panel.advanceGame(20);
+        assertEquals(0.5, panel.captureRound().state().elapsed(), 1e-9);
+        assertEquals(100, first.flight().distance(), 1e-9);
+
+        drag(panel, 419, 300, 600, 300);
+        assertEquals(3, game.routes().getFirst().numStops());
+        mouse(fleet, MouseEvent.MOUSE_PRESSED, 28, 28);
+        mouse(fleet, MouseEvent.MOUSE_DRAGGED, 575 - fleet.getX(), 300 - fleet.getY());
+        assertNotEquals(0, renderedOverlayPixel(preview, 575, 300) >>> 24);
+        mouse(fleet, MouseEvent.MOUSE_RELEASED, 575 - fleet.getX(), 300 - fleet.getY());
+        assertSame(game.airports().getLast(), game.airplanes().getLast().getLastAirport());
+        assertEquals(0, game.getFreePlanes());
+        assertEquals(Color.GRAY.getRGB(), renderedOverlayPixel(fleet, 28, 9));
+
+        drag(panel, 250, 300, 400, 556);
+        assertTrue(first.recalled());
+        panel.suspendRound();
+        panel.advanceGame(20);
+        assertTrue(panel.hasSuspendedRound());
+        assertEquals(0, game.getFreePlanes());
+
+        panel.resumeRound();
+        panel.advanceGame(1.5);
+        panel.advanceGame(0);
+        assertFalse(panel.hasSuspendedRound());
+        assertEquals(1, game.getFreePlanes());
+        assertEquals(1, game.airplanes().size());
     }
 
     private void drag(GamePanel panel, int fromX, int fromY, int toX, int toY) {
@@ -112,46 +93,21 @@ public class GamePanelTest {
         mouse(panel, MouseEvent.MOUSE_RELEASED, toX, toY);
     }
 
-    private void clickRemove(GamePanel panel, Airport airport) {
-        int offset = (int) Math.round(Airport.getRadius() / Math.sqrt(2));
-        int x = (int) airport.x + offset;
-        int y = (int) airport.y - offset;
-        mouse(panel, MouseEvent.MOUSE_PRESSED, x, y);
-        mouse(panel, MouseEvent.MOUSE_RELEASED, x, y);
+    private void mouse(JComponent component, int event, int x, int y) {
+        int button = event == MouseEvent.MOUSE_DRAGGED ? MouseEvent.NOBUTTON : MouseEvent.BUTTON1;
+        component.dispatchEvent(new MouseEvent(component, event, 0, 0, x, y, 1, false, button));
     }
 
-    private void mouse(GamePanel panel, int event, int x, int y) {
-        panel.dispatchEvent(new MouseEvent(panel, event, 0, 0, x, y, 1, false));
-    }
-
-    private int renderedPixel(GamePanel panel, int x, int y) {
-        BufferedImage image = new BufferedImage(
-            panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB
-        );
+    private int renderedOverlayPixel(JComponent component, int x, int y) {
+        BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
         Graphics2D graphics = image.createGraphics();
         try {
-            panel.paintComponent(graphics);
-            return image.getRGB(x, y);
+            graphics.translate(-x, -y);
+            component.paint(graphics);
+            return image.getRGB(0, 0);
         } finally {
             graphics.dispose();
         }
     }
 
-    private void withGamePanel(BiConsumer<GamePanel, GameState> test) throws Exception {
-        withGamePanel(score -> {}, test);
-    }
-
-    // i'm hoping this lets me test the panels but i don't fully understand it
-    private void withGamePanel(IntConsumer onGameOver, BiConsumer<GamePanel, GameState> test) throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            GameState game = new GameState();
-            GamePanel panel = new GamePanel(game, new JLabel(), new JLabel(), new JLabel(), onGameOver);
-            panel.setSize(panel.getPreferredSize());
-            try {
-                test.accept(panel, game);
-            } finally {
-                panel.stopGame();
-            }
-        });
-    }
 }

@@ -206,9 +206,13 @@ public final class Route implements Iterable<Airport> {
     }
 
     public void drawSelected(Graphics2D g) {
+        drawSelected(g, Color.BLACK);
+    }
+
+    void drawSelected(Graphics2D g, Color outlineColor) {
         Color oldColor = g.getColor();
         try {
-            g.setColor(Color.BLACK);
+            g.setColor(outlineColor);
             for (Leg leg : legs) {
                 leg.outline(g);
             }

@@ -21,7 +21,7 @@ import java.util.Queue;
 public final class Airport {
     private static final double RADIUS = 24;
     private static final double REMOVE_BUTTON_RADIUS = 10;
-    static final int CAPACITY = 36;
+    static final int CAPACITY = 18;
 
     // for capacity indicator color
     private static final int INDICATOR_COLOR_STEPS = 21;

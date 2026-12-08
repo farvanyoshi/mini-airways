@@ -18,9 +18,9 @@ final class GameState {
     static final int MAP_WIDTH = 1600;
     static final int MAP_HEIGHT = 900;
 
-    private static final double SPAWN_INTERVAL = 3;
-    private static final int MIN_SPAWN = 2;
-    private static final int MAX_SPAWN = 6;
+    static final double SPAWN_INTERVAL = 3;
+    private static final int MIN_SPAWN = 1;
+    private static final int MAX_SPAWN = 3;
     private static final int STARTING_PLANES = 2;
 
     private final List<Airport> airports = new ArrayList<>();
@@ -39,6 +39,31 @@ final class GameState {
     private double spawnTimer;
     private double gameElapsed;
     private boolean gameOver;
+
+    record Snapshot(List<Airport> airports, List<Airplane> airplanes, List<Route> routes,
+                    List<Route> retiringRoutes, List<AirportSpec> pending, int freePlanes,
+                    int completedJourneys, double elapsed, double spawnTimer) {}
+
+    Snapshot snapshot() {
+        return new Snapshot(List.copyOf(airports), List.copyOf(airplanes), List.copyOf(routes),
+            List.copyOf(retiringRoutes), List.copyOf(pending), freePlanes, completedJourneys,
+            gameElapsed, spawnTimer);
+    }
+
+    static GameState restore(Snapshot saved) {
+        GameState game = new GameState();
+        game.airports.addAll(saved.airports());
+        game.airplanes.addAll(saved.airplanes());
+        game.routes.addAll(saved.routes());
+        game.retiringRoutes.addAll(saved.retiringRoutes());
+        game.pending.addAll(saved.pending());
+        game.freePlanes = saved.freePlanes();
+        game.completedJourneys = saved.completedJourneys();
+        game.gameElapsed = saved.elapsed();
+        game.spawnTimer = saved.spawnTimer();
+        game.rebuildConnections();
+        return game;
+    }
 
     void startNewGame(MapDefinition map) {
         reset();
@@ -179,10 +204,25 @@ final class GameState {
     }
 
     void assignPlane(Route route) {
-        if (route == null || freePlanes <= 0) return;
-        airplanes.add(new Airplane(route));
+        if (route != null) assignPlane(route, route.getFirst());
+    }
+
+    boolean assignPlane(Route route, Airport start) {
+        if (gameOver || freePlanes <= 0 || !routes.contains(route) || !route.contains(start)) return false;
+        airplanes.add(new Airplane(route, start));
         freePlanes--;
         buildAirportGraph();
+        return true;
+    }
+
+    boolean canRecallPlane(Airplane airplane) {
+        return !gameOver && airplanes.contains(airplane) && !airplane.recalled();
+    }
+
+    boolean requestPlaneRecall(Airplane airplane) {
+        if (!canRecallPlane(airplane)) return false;
+        airplane.markForRemoval();
+        return true;
     }
 
     void requestRecall(Route route) {
@@ -212,6 +252,11 @@ final class GameState {
     }
 
     private void buildAirportGraph() {
+        rebuildConnections();
+        airports.forEach(airport -> refreshWaitingItineraries(airport));
+    }
+
+    private void rebuildConnections() {
         graph.clear();
 
         // ew nasty double for loop
@@ -253,9 +298,6 @@ final class GameState {
         }
 
         itineraryCache.clear();
-
-        // turned this into a stream for fun
-        airports.forEach(airport -> refreshWaitingItineraries(airport));
     }
 
     private void refreshWaitingItineraries(Airport airport) {

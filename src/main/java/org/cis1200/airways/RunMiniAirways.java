@@ -4,6 +4,7 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagLayout;
 import java.awt.event.ComponentAdapter;
@@ -18,11 +19,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -45,13 +49,12 @@ public class RunMiniAirways implements Runnable {
 
     private static final int TITLE_GAP = 20;
 
-    private static final int SHORT_MAP_BUTTON_WIDTH = 44;
-    private static final int LONG_MAP_BUTTON_WIDTH = 112;
-    private static final int MAP_BUTTON_HEIGHT = 44;
+    private static final int HUD_BUTTON_SIZE = 56;
 
     private static final float TITLE_FONT_SIZE = 36f;
     private static final float SCORE_FONT_SIZE = 24f;
-    private static final float GAME_BUTTON_FONT = 16f;
+    private static final float HUD_TEXT_FONT_SIZE = 24f;
+    private static final float HUD_ICON_FONT_SIZE = 26f;
 
     public void run() {
         final JFrame frame = new JFrame("Top Level Frame");
@@ -92,10 +95,21 @@ public class RunMiniAirways implements Runnable {
         homeButtons.add(instructionButton);
         homeButtons.add(Box.createHorizontalStrut(BUTTON_GAP));
         homeButtons.add(exit);
+
+        final JPanel savedGameButtons = new JPanel(new FlowLayout(FlowLayout.CENTER, BUTTON_GAP, 0));
+        final JButton loadGame = new JButton("Load Game");
+        final JButton resumeGame = new JButton("Resume Game");
+        sizeButton(loadGame, HOME_BUTTON_WIDTH, HOME_BUTTON_HEIGHT, 1.0);
+        sizeButton(resumeGame, HOME_BUTTON_WIDTH, HOME_BUTTON_HEIGHT, 1.0);
+        resumeGame.setVisible(false);
+        savedGameButtons.add(loadGame);
+        savedGameButtons.add(resumeGame);
         
         homeLayout.add(title);
         homeLayout.add(Box.createVerticalStrut(TITLE_GAP));
         homeLayout.add(homeButtons);
+        homeLayout.add(Box.createVerticalStrut(BUTTON_GAP));
+        homeLayout.add(savedGameButtons);
 
         home.add(homeLayout);
 
@@ -144,6 +158,62 @@ public class RunMiniAirways implements Runnable {
             }
         );
 
+        final JPanel pauseMenu = new JPanel();
+        pauseMenu.setLayout(new BoxLayout(pauseMenu, BoxLayout.Y_AXIS));
+        pauseMenu.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
+        pauseMenu.setVisible(false);
+
+        final Runnable showGame = () -> {
+            pauseMenu.setVisible(false);
+            resumeGame.setVisible(false);
+            screens.show(cards, "game");
+        };
+        final JButton resume = new JButton("Resume");
+        final JButton save = new JButton("Save Game");
+        final JButton backHome = new JButton("Back to Home");
+        for (JButton button : new JButton[] {resume, save, backHome}) {
+            sizeButton(button, 190, 44, 1.0);
+        }
+        final JLabel pausedTitle = new JLabel("Paused");
+        pausedTitle.setFont(pausedTitle.getFont().deriveFont(Font.BOLD, SCORE_FONT_SIZE));
+        pausedTitle.setAlignmentX(Component.CENTER_ALIGNMENT);
+        pauseMenu.add(pausedTitle);
+        pauseMenu.add(Box.createVerticalStrut(BUTTON_GAP));
+        pauseMenu.add(resume);
+        pauseMenu.add(Box.createVerticalStrut(BUTTON_GAP));
+        pauseMenu.add(save);
+        pauseMenu.add(Box.createVerticalStrut(BUTTON_GAP));
+        pauseMenu.add(backHome);
+
+        resume.addActionListener(event -> {
+            showGame.run();
+            gamePanel.resumeRound();
+        });
+        resumeGame.addActionListener(event -> {
+            if (!gamePanel.hasSuspendedRound()) return;
+            showGame.run();
+            gamePanel.resumeRound();
+        });
+        save.addActionListener(event -> saveGame(frame, gamePanel));
+        backHome.addActionListener(event -> {
+            gamePanel.suspendRound();
+            pauseMenu.setVisible(false);
+            resumeGame.setVisible(gamePanel.hasSuspendedRound());
+            screens.show(cards, "home");
+        });
+        loadGame.addActionListener(event -> {
+            JFileChooser picker = airMapPicker();
+            if (picker.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+            try {
+                AirMap.SavedGame saved = AirMap.read(picker.getSelectedFile().toPath());
+                if (!confirmReplaceRound(frame, gamePanel)) return;
+                gamePanel.loadRound(saved);
+                showGame.run();
+            } catch (IOException e) {
+                showFileError(frame, "Couldn't load game", e);
+            }
+        });
+
         // Map selection
         final JPanel chooseMap = new JPanel(new GridBagLayout());
 
@@ -159,12 +229,10 @@ public class RunMiniAirways implements Runnable {
         final Consumer<MapSource> setupGame = source -> {
             try {
                 final MapDefinition map = source.load();
-                if (map == null) {
-                    return;
-                }
+                if (map == null || !confirmReplaceRound(frame, gamePanel)) return;
 
-                screens.show(cards, "game");
                 gamePanel.startNewGame(map);
+                showGame.run();
             } catch (final IOException e) {
                 JOptionPane.showMessageDialog(
                     frame, e.getMessage(), "Couldn't load map", JOptionPane.ERROR_MESSAGE
@@ -190,6 +258,11 @@ public class RunMiniAirways implements Runnable {
         mapLayout.add(mapTitle);
         mapLayout.add(Box.createVerticalStrut(TITLE_GAP));
         mapLayout.add(mapButtons);
+        final JButton mapHome = new JButton("Home");
+        sizeButton(mapHome, HOME_BUTTON_WIDTH, HOME_BUTTON_HEIGHT, 1.0);
+        mapHome.addActionListener(event -> screens.show(cards, "home"));
+        mapLayout.add(Box.createVerticalStrut(BUTTON_GAP));
+        mapLayout.add(mapHome);
         chooseMap.add(mapLayout);
 
         // Button resizer
@@ -208,6 +281,8 @@ public class RunMiniAirways implements Runnable {
                 sizeButton(play, HOME_BUTTON_WIDTH, HOME_BUTTON_HEIGHT, ratio);
                 sizeButton(instructionButton, HOME_BUTTON_WIDTH, HOME_BUTTON_HEIGHT, ratio);
                 sizeButton(exit, HOME_BUTTON_WIDTH, HOME_BUTTON_HEIGHT, ratio);
+                sizeButton(loadGame, HOME_BUTTON_WIDTH, HOME_BUTTON_HEIGHT, ratio);
+                sizeButton(resumeGame, HOME_BUTTON_WIDTH, HOME_BUTTON_HEIGHT, ratio);
 
                 sizeButton(playAgain, HOME_BUTTON_WIDTH, HOME_BUTTON_HEIGHT, ratio);
                 sizeButton(returnHome, HOME_BUTTON_WIDTH, HOME_BUTTON_HEIGHT, ratio);
@@ -217,6 +292,7 @@ public class RunMiniAirways implements Runnable {
 
                 sizeButton(defaultMap, HOME_BUTTON_WIDTH, HOME_BUTTON_HEIGHT, ratio);
                 sizeButton(customMap, HOME_BUTTON_WIDTH, HOME_BUTTON_HEIGHT, ratio);
+                sizeButton(mapHome, HOME_BUTTON_WIDTH, HOME_BUTTON_HEIGHT, ratio);
                 mapTitle.setFont(mapTitle.getFont().deriveFont(Font.BOLD, (float) (36 * ratio)));
 
                 cards.revalidate();
@@ -226,50 +302,41 @@ public class RunMiniAirways implements Runnable {
         // In-game controls
         final JPanel gameInfo = new JPanel();
         gameInfo.add(delivered);
+        gameInfo.add(Box.createHorizontalStrut(BUTTON_GAP));
 
         JButton gameHelp = new JButton("?");
         gameHelp.setToolTipText("How to Play");
         gameHelp.addActionListener(event -> {
-            gamePanel.stopGame();
+            boolean wasRunning = gamePanel.pauseRound();
             try {
                 showInstructions(frame);
             } finally {
-                gamePanel.startClock();
+                if (wasRunning) gamePanel.resumeRound();
             }
         });
         gameInfo.add(gameHelp);
 
-        final JPanel backArrow = new JPanel();
-        final JButton back = new JButton("←");
-        back.addActionListener(event -> {
-            gamePanel.stopGame();
-            screens.show(cards, "home");
+        final JPanel pauseControl = new JPanel();
+        final JButton pause = new JButton("Pause");
+        pause.addActionListener(event -> {
+            if (gamePanel.pauseRound()) pauseMenu.setVisible(true);
         });
-        backArrow.add(back);
+        pauseControl.add(pause);
 
         final JPanel fleet = new JPanel();
-
-        final JButton unassignPlane = new JButton("- Plane");
-        unassignPlane.addActionListener(event -> {
-            gamePanel.requestRecallFromSelected();
-        });
-
-        final JButton assignPlane = new JButton("+ Plane");
-        assignPlane.addActionListener(event -> {
-            gamePanel.assignPlaneToSelected();
-        });
-
         fleet.add(freePlanes);
-        fleet.add(unassignPlane);
-        fleet.add(assignPlane);
+        final JButton fleetPlane = gamePanel.createFleetButton();
+        fleetPlane.setPreferredSize(new Dimension(HUD_BUTTON_SIZE, HUD_BUTTON_SIZE));
+        fleet.add(fleetPlane);
+        final JComponent planeDragPreview = gamePanel.getPlaneDragPreview();
 
-        sizeButton(back, SHORT_MAP_BUTTON_WIDTH, MAP_BUTTON_HEIGHT, 1.0);
-        sizeButton(gameHelp, SHORT_MAP_BUTTON_WIDTH, MAP_BUTTON_HEIGHT, 1.0);
-        sizeButton(unassignPlane, LONG_MAP_BUTTON_WIDTH, MAP_BUTTON_HEIGHT, 1.0);
-        sizeButton(assignPlane, LONG_MAP_BUTTON_WIDTH, MAP_BUTTON_HEIGHT, 1.0);
+        sizeButton(pause, 104, HUD_BUTTON_SIZE, 1.0);
+        sizeButton(gameHelp, HUD_BUTTON_SIZE, HUD_BUTTON_SIZE, 1.0);
+        pause.setFont(pause.getFont().deriveFont(Font.BOLD, 20f));
+        gameHelp.setFont(gameHelp.getFont().deriveFont(Font.BOLD, HUD_ICON_FONT_SIZE));
 
-        freePlanes.setFont(freePlanes.getFont().deriveFont(Font.BOLD, GAME_BUTTON_FONT));
-        delivered.setFont(delivered.getFont().deriveFont(Font.BOLD, GAME_BUTTON_FONT));
+        freePlanes.setFont(freePlanes.getFont().deriveFont(Font.BOLD, HUD_TEXT_FONT_SIZE));
+        delivered.setFont(delivered.getFont().deriveFont(Font.BOLD, HUD_TEXT_FONT_SIZE));
 
         // Layer the controls over the board and register the cards
         final JLayeredPane layers = new JLayeredPane() {
@@ -281,12 +348,17 @@ public class RunMiniAirways implements Runnable {
             @Override
             public void doLayout() {
                 gamePanel.setBounds(0, 0, getWidth(), getHeight());
+                planeDragPreview.setBounds(0, 0, getWidth(), getHeight());
 
                 final Dimension clockSize = gameInfo.getPreferredSize();
                 gameInfo.setBounds(getWidth() - clockSize.width - 16, 16, clockSize.width, clockSize.height);
 
-                final Dimension arrowSize = backArrow.getPreferredSize();
-                backArrow.setBounds(16, 16, arrowSize.width, arrowSize.height);
+                final Dimension pauseSize = pauseControl.getPreferredSize();
+                pauseControl.setBounds(16, 16, pauseSize.width, pauseSize.height);
+
+                final Dimension menuSize = pauseMenu.getPreferredSize();
+                pauseMenu.setBounds(getWidth() - menuSize.width - 16, 32 + clockSize.height,
+                    menuSize.width, menuSize.height);
 
                 final Dimension fleetSize = fleet.getPreferredSize();
                 fleet.setBounds((getWidth() - fleetSize.width) / 2, getHeight() - fleetSize.height - 16, fleetSize.width, fleetSize.height);
@@ -295,8 +367,10 @@ public class RunMiniAirways implements Runnable {
 
         layers.add(gamePanel, JLayeredPane.DEFAULT_LAYER);
         layers.add(gameInfo, JLayeredPane.PALETTE_LAYER);
-        layers.add(backArrow, JLayeredPane.PALETTE_LAYER);
+        layers.add(pauseControl, JLayeredPane.PALETTE_LAYER);
         layers.add(fleet, JLayeredPane.PALETTE_LAYER);
+        layers.add(pauseMenu, JLayeredPane.MODAL_LAYER);
+        layers.add(planeDragPreview, JLayeredPane.DRAG_LAYER);
 
         cards.add(home, "home");
         cards.add(chooseMap, "chooseMap");
@@ -311,6 +385,43 @@ public class RunMiniAirways implements Runnable {
         frame.setVisible(true);
     }
 
+    private boolean confirmReplaceRound(JFrame frame, GamePanel gamePanel) {
+        return !gamePanel.hasSuspendedRound() || JOptionPane.showConfirmDialog(
+            frame, "Replace the paused round?", "Replace Round", JOptionPane.YES_NO_OPTION
+        ) == JOptionPane.YES_OPTION;
+    }
+
+    private JFileChooser airMapPicker() {
+        JFileChooser picker = new JFileChooser();
+        picker.setFileFilter(new FileNameExtensionFilter("Airways Game Map (*.airmap)", "airmap"));
+        picker.setAcceptAllFileFilterUsed(false);
+        return picker;
+    }
+
+    private void saveGame(JFrame frame, GamePanel gamePanel) {
+        if (!gamePanel.isPaused()) return;
+        JFileChooser picker = airMapPicker();
+        if (picker.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+        Path path = picker.getSelectedFile().toPath();
+        String name = path.getFileName().toString();
+        if (!name.toLowerCase(Locale.ROOT).endsWith(".airmap")) {
+            path = path.resolveSibling(name + ".airmap");
+        }
+        if (Files.exists(path) && JOptionPane.showConfirmDialog(
+            frame, "Replace " + path.getFileName() + "?", "Overwrite Save", JOptionPane.YES_NO_OPTION
+        ) != JOptionPane.YES_OPTION) return;
+
+        try {
+            AirMap.write(path, gamePanel.captureRound());
+        } catch (IOException e) {
+            showFileError(frame, "Couldn't save game", e);
+        }
+    }
+
+    private void showFileError(JFrame frame, String title, IOException error) {
+        JOptionPane.showMessageDialog(frame, error.getMessage(), title, JOptionPane.ERROR_MESSAGE);
+    }
+
     private void showInstructions(JFrame frame) {
         String instructions = """
         Welcome to Mini Airways!
@@ -322,8 +433,12 @@ public class RunMiniAirways implements Runnable {
         - Route building: Drag from one airport to another to create a route
         - Route editing: Click a route to select it. The little end handles that appear can be used to extend it, or click the red x above a stop to remove that stop.
             - You can make loops! Planes on looping routes only fly in one direction, instead of flipping at endpoints.
-        - Plane managing: After selecting a route, click "+ Plane" or "- Plane" to assign or recall planes from a route.
-            - Recalled planes will continue on their current route until the next stop, at which point they will return to your fleet.
+        - Fleet: A new route gets a plane automatically if one is free.
+            - Drag the plane button at the bottom onto a route to add a plane at the nearest stop.
+            - Drag a flying plane back onto the fleet button to recall it after landing.
+            - A gray fleet button has no free planes, but can still accept recalls.
+        - Pause: Stop the clock while you edit routes or drag planes. Use the side panel to resume, save, or go home.
+        - Saved games: Resume a paused round or load an .airmap file from the home screen.
         """;
 
         JOptionPane.showMessageDialog(

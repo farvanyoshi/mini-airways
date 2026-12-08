@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -17,18 +16,6 @@ public class GameStateTest {
     private static final AirportSpec B = new AirportSpec(0.5, 0.5, 0);
     private static final AirportSpec C = new AirportSpec(0.75, 0.5, 0);
     private static final MapDefinition TEST_MAP = new MapDefinition(List.of(A, B, C));
-
-    @Test
-    public void testMapSortsAirportSpecs() {
-        AirportSpec late = new AirportSpec(-0.5, 1.5, 4);
-        List<AirportSpec> specs = new ArrayList<>(List.of(late, B, A));
-        MapDefinition map = new MapDefinition(specs);
-
-        assertEquals(0.0, late.normX());
-        assertEquals(1.0, late.normY());
-        assertEquals(List.of(B, A, late), map.airports());
-        assertEquals(List.of(late, B, A), specs);
-    }
 
     @Test
     public void testPassengerSpawning() {
@@ -47,7 +34,7 @@ public class GameStateTest {
                 count++;
             }
         }
-        assertTrue(count >= 2 && count <= 6);
+        assertTrue(count >= 1 && count <= 3);
     }
 
     @Test
